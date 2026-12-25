@@ -1,0 +1,509 @@
+export type Locale = "en-IN" | "hi-IN";
+export type Mode = "nonfiction" | "fiction" | "reflection";
+export type MediaKind = "charge" | "verdict";
+export type MediaStatus = "absent" | "pending" | "ready" | "unavailable" | "expired";
+
+export interface EvidenceLine {
+  id: string;
+  text: string;
+}
+
+export interface Charge {
+  line_id: string | null;
+  quote: string | null;
+  question: string;
+}
+
+export interface PassageVerdict {
+  rubric: "passage_v1";
+  relevance: number;
+  evidence: number;
+  reasoning: number;
+  total: number;
+  strength: string;
+  missed_id: string | null;
+  missed_quote: string | null;
+  feedback: string;
+  next_read: string;
+}
+
+export interface ReflectionVerdict {
+  rubric: "reflection_v1";
+  relevance: number;
+  specificity: number;
+  reasoning: number;
+  total: number;
+  strength: string;
+  missed_id: null;
+  missed_quote: null;
+  feedback: string;
+  next_read: string;
+}
+
+export type Verdict = PassageVerdict | ReflectionVerdict;
+
+export interface CaptionEntry {
+  kind: MediaKind;
+  target_locale: Locale;
+  romanize: boolean;
+  status: "pending" | "ready" | "unavailable";
+  text: string | null;
+}
+
+export interface ApiErrorBody {
+  code: string;
+  message: string;
+  retryable: boolean;
+  request_id: string;
+  retry_after_seconds: number | null;
+  reset_at?: string;
+}
+
+export interface CaseSnapshot {
+  id: string;
+  series_id: string;
+  round: number;
+  version: number;
+  phase:
+    | "parsing"
+    | "evidence_review"
+    | "charging"
+    | "charge_review"
+    | "awaiting_defence"
+    | "transcribing"
+    | "transcript_review"
+    | "judging"
+    | "decided"
+    | "failed";
+  mode: Mode;
+  subject: string | null;
+  speech: boolean;
+  scheduled: boolean;
+  note: string | null;
+  source: "sample" | "starter" | "note" | "photo" | "text";
+  demo: boolean;
+  page_locale: Locale | null;
+  court_locale: Locale;
+  evidence: EvidenceLine[];
+  charge: Charge | null;
+  transcript: string | null;
+  reaction: "addressed" | "uncertain" | null;
+  warnings: string[];
+  auxiliary_errors: Record<string, ApiErrorBody>;
+  verdict: Verdict | null;
+  media: Record<MediaKind, MediaStatus>;
+  captions: CaptionEntry[];
+  next_due_at: string | null;
+  is_due: boolean;
+  error: ApiErrorBody | null;
+  allowed_actions: string[];
+}
+
+export interface CaseSummary {
+  id: string;
+  series_id: string;
+  round: number;
+  phase: string;
+  version: number;
+  mode: Mode;
+  source: string;
+  next_due_at: string | null;
+  is_due: boolean;
+}
+
+export interface Capabilities {
+  modes: Mode[];
+  locales: Locale[];
+  sample_available: boolean;
+  local_practice_available: boolean;
+  paid_available: boolean;
+  provider_mode: "fake" | "live";
+  demo_clock_enabled: boolean;
+  prism_enabled: boolean;
+  captions_enabled: boolean;
+  gemini_enabled: boolean;
+  speech_voices_configured: Record<string, { prosecutor: boolean; judge: boolean }>;
+}
+
+export interface SessionInfo {
+  expires_at: string;
+  csrf_token: string;
+  capabilities: Capabilities;
+}
+
+export interface StarterPreview {
+  id: string;
+  locale: Locale;
+  mode: "nonfiction" | "fiction";
+  subject: string | null;
+  text: string;
+  question: string;
+}
+
+export class ApiClientError extends Error {
+  status: number;
+  detail: ApiErrorBody;
+
+  constructor(status: number, detail: ApiErrorBody) {
+    super(detail.message || detail.code);
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+
+function makeUuid(): string {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+let csrfToken = "";
+
+async function parseError(resp: Response): Promise<ApiClientError> {
+  try {
+    const data = await resp.json();
+    if (data && data.error) {
+      return new ApiClientError(resp.status, data.error as ApiErrorBody);
+    }
+  } catch {
+    // Fallback below
+  }
+  return new ApiClientError(resp.status, {
+    code: "http_error",
+    message: `Request failed (${resp.status}).`,
+    retryable: false,
+    request_id: "",
+    retry_after_seconds: null,
+  });
+}
+
+async function reqJson<T>(
+  path: string,
+  opts: {
+    method?: string;
+    body?: unknown;
+    version?: number;
+    useCsrf?: boolean;
+    idempotent?: boolean;
+  } = {},
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (opts.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (opts.useCsrf !== false && csrfToken) {
+    headers["X-CSRF-Token"] = csrfToken;
+  }
+  if (opts.idempotent) {
+    headers["Idempotency-Key"] = makeUuid();
+  }
+  if (opts.version !== undefined) {
+    headers["If-Match"] = `"${opts.version}"`;
+  }
+  const resp = await fetch(`${API_BASE}${path}`, {
+    method: opts.method ?? "GET",
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    credentials: "include",
+  });
+  if (!resp.ok) {
+    throw await parseError(resp);
+  }
+  if (resp.status === 204) {
+    return undefined as T;
+  }
+  return (await resp.json()) as T;
+}
+
+async function reqForm<T>(
+  path: string,
+  form: FormData,
+  opts: { version?: number } = {},
+): Promise<T> {
+  const headers: Record<string, string> = {
+    "Idempotency-Key": makeUuid(),
+  };
+  if (csrfToken) {
+    headers["X-CSRF-Token"] = csrfToken;
+  }
+  if (opts.version !== undefined) {
+    headers["If-Match"] = `"${opts.version}"`;
+  }
+  const resp = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers,
+    body: form,
+    credentials: "include",
+  });
+  if (!resp.ok) {
+    throw await parseError(resp);
+  }
+  return (await resp.json()) as T;
+}
+
+export const api = {
+  async bootstrap(): Promise<SessionInfo> {
+    const info = await reqJson<SessionInfo>("/api/v1/session", {
+      method: "POST",
+      useCsrf: false,
+      idempotent: false,
+    });
+    csrfToken = info.csrf_token;
+    return info;
+  },
+
+  async deleteSession(): Promise<void> {
+    await reqJson<void>("/api/v1/session", { method: "DELETE" });
+    csrfToken = "";
+  },
+
+  async listStarters(): Promise<StarterPreview[]> {
+    const res = await reqJson<{ items: StarterPreview[] }>("/api/v1/starters", {
+      useCsrf: false,
+    });
+    return res.items;
+  },
+
+  async listCases(due = false): Promise<CaseSummary[]> {
+    const qs = due ? "?due=true&limit=50" : "?limit=50";
+    const res = await reqJson<{ items: CaseSummary[]; next_cursor: string | null }>(
+      `/api/v1/cases${qs}`,
+      { useCsrf: false },
+    );
+    return res.items;
+  },
+
+  async getCase(caseId: string): Promise<CaseSnapshot> {
+    return reqJson<CaseSnapshot>(`/api/v1/cases/${caseId}`, { useCsrf: false });
+  },
+
+  async createSample(opts: { demo?: boolean; scheduled?: boolean; speech?: boolean } = {}): Promise<CaseSnapshot> {
+    return reqJson<CaseSnapshot>("/api/v1/cases/sample", {
+      method: "POST",
+      body: {
+        demo: Boolean(opts.demo),
+        scheduled: Boolean(opts.scheduled),
+        speech: Boolean(opts.speech),
+      },
+      idempotent: true,
+    });
+  },
+
+  async createQuick(opts: {
+    note?: string;
+    court_locale?: Locale;
+    speech?: boolean;
+    scheduled?: boolean;
+  }): Promise<CaseSnapshot> {
+    const body: Record<string, unknown> = {
+      court_locale: opts.court_locale ?? "en-IN",
+      speech: Boolean(opts.speech),
+      scheduled: Boolean(opts.scheduled),
+    };
+    if (opts.note !== undefined) {
+      body.note = opts.note;
+    }
+    return reqJson<CaseSnapshot>("/api/v1/cases/quick", {
+      method: "POST",
+      body,
+      idempotent: true,
+    });
+  },
+
+  async createTextCase(opts: {
+    text: string;
+    mode: "nonfiction" | "fiction";
+    page_locale: Locale;
+    court_locale: Locale;
+    subject?: string;
+    speech?: boolean;
+    scheduled?: boolean;
+  }): Promise<CaseSnapshot> {
+    const body: Record<string, unknown> = {
+      text: opts.text,
+      mode: opts.mode,
+      page_locale: opts.page_locale,
+      court_locale: opts.court_locale,
+      speech: Boolean(opts.speech),
+      scheduled: Boolean(opts.scheduled),
+    };
+    if (opts.mode === "fiction" && opts.subject) {
+      body.subject = opts.subject;
+    }
+    return reqJson<CaseSnapshot>("/api/v1/cases", {
+      method: "POST",
+      body,
+      idempotent: true,
+    });
+  },
+
+  async createPhotoCase(opts: {
+    file: File;
+    parse: boolean;
+    mode: "nonfiction" | "fiction";
+    page_locale: Locale;
+    court_locale: Locale;
+    subject?: string;
+    scheduled?: boolean;
+  }): Promise<CaseSnapshot> {
+    const form = new FormData();
+    form.append("file", opts.file);
+    form.append("parse", opts.parse ? "true" : "false");
+    form.append("mode", opts.mode);
+    form.append("page_locale", opts.page_locale);
+    form.append("court_locale", opts.court_locale);
+    form.append("scheduled", opts.scheduled ? "true" : "false");
+    if (opts.mode === "fiction" && opts.subject) {
+      form.append("subject", opts.subject);
+    }
+    return reqForm<CaseSnapshot>("/api/v1/cases", form);
+  },
+
+  async replaceEvidence(caseId: string, version: number, text: string): Promise<CaseSnapshot> {
+    return reqJson<CaseSnapshot>(`/api/v1/cases/${caseId}/evidence`, {
+      method: "POST",
+      body: { text },
+      version,
+      idempotent: true,
+    });
+  },
+
+  async editCharge(
+    caseId: string,
+    version: number,
+    question: string,
+    lineId: string | null,
+  ): Promise<CaseSnapshot> {
+    return reqJson<CaseSnapshot>(`/api/v1/cases/${caseId}/charge`, {
+      method: "PATCH",
+      body: { question, line_id: lineId },
+      version,
+      idempotent: true,
+    });
+  },
+
+  async lockCharge(caseId: string, version: number): Promise<CaseSnapshot> {
+    return reqJson<CaseSnapshot>(`/api/v1/cases/${caseId}/lock`, {
+      method: "POST",
+      body: {},
+      version,
+      idempotent: true,
+    });
+  },
+
+  async submitAnswer(
+    caseId: string,
+    version: number,
+    text: string,
+    reactionRequested = false,
+  ): Promise<CaseSnapshot> {
+    return reqJson<CaseSnapshot>(`/api/v1/cases/${caseId}/answer`, {
+      method: "POST",
+      body: { text, reaction_requested: reactionRequested },
+      version,
+      idempotent: true,
+    });
+  },
+
+  async submitTextDefence(caseId: string, version: number, text: string): Promise<CaseSnapshot> {
+    return reqJson<CaseSnapshot>(`/api/v1/cases/${caseId}/defences`, {
+      method: "POST",
+      body: { text },
+      version,
+      idempotent: true,
+    });
+  },
+
+  async submitAudioDefence(caseId: string, version: number, blob: Blob): Promise<CaseSnapshot> {
+    const form = new FormData();
+    form.append("file", blob, "defence.webm");
+    return reqForm<CaseSnapshot>(`/api/v1/cases/${caseId}/defences`, form, { version });
+  },
+
+  async confirmTranscript(
+    caseId: string,
+    version: number,
+    text: string,
+    reactionRequested = false,
+  ): Promise<CaseSnapshot> {
+    return reqJson<CaseSnapshot>(`/api/v1/cases/${caseId}/confirm`, {
+      method: "POST",
+      body: { text, reaction_requested: reactionRequested },
+      version,
+      idempotent: true,
+    });
+  },
+
+  async requestMedia(caseId: string, version: number, kind: MediaKind): Promise<CaseSnapshot> {
+    return reqJson<CaseSnapshot>(`/api/v1/cases/${caseId}/media/${kind}`, {
+      method: "POST",
+      body: {},
+      version,
+      idempotent: true,
+    });
+  },
+
+  async fetchMediaObjectUrl(caseId: string, kind: MediaKind): Promise<string> {
+    const resp = await fetch(`${API_BASE}/api/v1/cases/${caseId}/media/${kind}`, {
+      credentials: "include",
+    });
+    if (!resp.ok) {
+      throw await parseError(resp);
+    }
+    const blob = await resp.blob();
+    return URL.createObjectURL(blob);
+  },
+
+  async requestCaptions(
+    caseId: string,
+    version: number,
+    kind: MediaKind,
+    targetLocale: Locale,
+    romanize: boolean,
+  ): Promise<CaseSnapshot> {
+    return reqJson<CaseSnapshot>(`/api/v1/cases/${caseId}/captions`, {
+      method: "POST",
+      body: { kind, target_locale: targetLocale, romanize },
+      version,
+      idempotent: true,
+    });
+  },
+
+  async retryCase(caseId: string, version: number): Promise<CaseSnapshot> {
+    return reqJson<CaseSnapshot>(`/api/v1/cases/${caseId}/retry`, {
+      method: "POST",
+      body: {},
+      version,
+      idempotent: true,
+    });
+  },
+
+  async createAppeal(caseId: string, version: number, text?: string): Promise<CaseSnapshot> {
+    return reqJson<CaseSnapshot>(`/api/v1/cases/${caseId}/appeals`, {
+      method: "POST",
+      body: text ? { text } : {},
+      version,
+      idempotent: true,
+    });
+  },
+
+  async advanceDemo(caseId: string, version: number): Promise<CaseSnapshot> {
+    return reqJson<CaseSnapshot>(`/api/v1/cases/${caseId}/advance`, {
+      method: "POST",
+      body: {},
+      version,
+      idempotent: true,
+    });
+  },
+
+  async deleteSeries(seriesId: string): Promise<void> {
+    await reqJson<void>(`/api/v1/series/${seriesId}`, { method: "DELETE" });
+  },
+};

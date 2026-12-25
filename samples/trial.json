@@ -1,0 +1,28 @@
+{
+  "mode": "nonfiction",
+  "page_locale": "en-IN",
+  "court_locale": "en-IN",
+  "evidence": [
+    {
+      "id": "L1",
+      "text": "Six volunteers studied a list of words in silence."
+    },
+    {
+      "id": "L2",
+      "text": "After a ten-minute walk, they recalled two more words on average when tested on the same list."
+    },
+    {
+      "id": "L3",
+      "text": "Nobody took a second test without walking."
+    },
+    {
+      "id": "L4",
+      "text": "The result suggests a possible benefit, but practice could explain the gain."
+    }
+  ],
+  "charge": {
+    "line_id": "L2",
+    "question": "Without a comparison group, why take the walk seriously as a possible explanation for the gain?",
+    "quote": "After a ten-minute walk, they recalled two more words on average when tested on the same list."
+  }
+}

@@ -1,0 +1,40 @@
+# Paid-operation contract
+
+These are requirements for the future backend. Apply them to every adapter and command, including probes and evaluations. See [prices and assumptions](COSTS.md) and [verification gates](QUALITY.md).
+
+## Smallest useful request
+
+| User action | Allowed work on a miss |
+|---|---|
+| Start prepared case or compare locally | Load reviewed material. Zero provider calls. Never submit a local answer for grading automatically |
+| Start note or review typed passage | One Conversations challenge after explicit submission. No image, speech or language detection required |
+| Request image reading | Parse only the authorized page. Persist external job ID. Never resubmit on status refresh. Offer manual text |
+| Send voice defence | Saaras codemix once per accepted recording. Keep typed answers local until submitted |
+| Request personalized verdict | One Judge route. Prism only with explicit reaction opt-in and spare capacity. No dependency on it |
+| Request playback | Synthesize only the selected frozen question or published verdict. No prefetch, autoplay generation or synthesis on save |
+| Request a caption | Return original for same locale and script. Translate only across locales. Transliterate only on request and only when needed. No implicit narration |
+| Resume, poll, edit locally, inspect history or reach a due date | Zero paid work. An appeal requires a deliberate new submission |
+
+Use explicit locale whenever supplied. Keep English, Hindi and Hinglish support. Do not pay to classify the language by default. No image processing for text, OCR retry for edited text, paid refresh on a cache expiry or automatic appeal on a timer.
+
+## Question and audio reuse
+
+1. Authenticate and verify owner, unexpired series and relevant input revision before cache lookup. A charge or verdict used for playback must be frozen. Use SHA-256 over canonical UTF-8 JSON for approved public inputs. Use HMAC-SHA-256 with a server-only versioned secret and series namespace for private inputs. Preserve punctuation, case, script and order. Normalize NFC only where the actual request does. Keep keys, inputs, signed links and output out of logs.
+2. Include feature, provider, exact model revision or pinned deployment epoch, input and output locales, prompt/template and schema versions and generation settings. Question keys also bind approved evidence IDs and text or note, mode, subject, selection version, relevant miss, previous question exclusions and appeal intent. Playback keys bind exact spoken text, role, speaker, dictionary revision, speed, audio format and sample rate. Different edits or voices must miss. Never reuse personal verdicts as generic outputs.
+3. Only explicitly approved immutable public material can share a namespace. An edited starter, personal answer, verdict, private dictionary or history makes all derived output private. Do not infer public status from identical text. Cache private results only within an owner’s series. Revalidate citations against current authorized evidence before returning a hit.
+4. Unique (scope, feature, digest) row owns one in-flight generation. Concurrent consumers join it without another reservation. Publish only validated results. Recheck permission, lease and revision at publication. Do not cache failed, partial or stale output. Keep private questions until series/session deletion or expiry, audio for at most 24 hours. Public question TTL seven days. Invalidate on version changes.
+5. Deletion cancels unpublished work for the deleted scope, revokes access immediately and purges private rows, files, links and content-derived keys. Drop late results, reconcile spend separately and sweep orphans. Public immutable assets may survive only without personal links. No cross-user private cache probes.
+
+## Paid dispatch and spending limits
+
+Proposed settings, not installed configuration. Set DAILY_BUDGET_INR and SESSION_BUDGET_INR to zero by default. A positive value requires operator authorization. SESSION_PAID_CALL_LIMIT defaults to 20 over the session lifetime. Retain DAILY_PROVIDER_CALL_LIMIT (default 200 per UTC day) as an independent request ceiling including polls. Limit paid attempts separately from ordinary traffic. Unknown prices, missing limits, expired rate cards and missing credentials fail closed for paid dispatch. Offline practice, authorized cached reads and erasure stay available.
+
+- Persist idempotency key, request digest and job revision before dispatch. Reserve at command acceptance for known misses. For later dependent steps reserve before scheduling each step. Under a short SQLite write transaction join existing work or reserve a conservative upper cost against both UTC-day and lifetime session counters. Include pending reservations. Use integer nano-INR with upward rounding. Estimate uncached prompt plus maximum completion, bounded characters, rounded seconds or page count as appropriate. Require a reliable upper bound or decline that paid operation. Recheck limits at actual dispatch, including midnight rollover. Transfer unsent reservations to the new day atomically or cancel them if admission fails. Count dispatched work against its original UTC day. Release unused reservations on cancellation. Reserve Judge before optional Prism. Never hold a database lock during network I/O.
+- Persist attempt ID and dispatching state before sending. Forward stable provider idempotency keys only where officially supported. Disable hidden SDK retries. Recover known external IDs by reading status. A lost acknowledgement or expired lease after dispatch is uncertain. Keep its reservation, block replay and reconcile first. Never assume an exactly-once remote charge. Require explicit operator resolution for ambiguous writes.
+- Allow at most two sends per logical operation including manual and automatic retries combined. The second is allowed only after confirmed nonacceptance or for one schema repair. Persist the initial operation ID through recovery. A changed request key alone cannot buy more attempts. Respect Retry-After and deadline. Authorize and reserve again for each attempt. No automatic retry for ambiguous timeouts, invalid credentials, depleted credit or malformed media. Read-only status requests may retry twice with jitter within the existing deadline and request ceiling.
+- Settle each attempt once with provider usage and versioned rates. Keep uncertain amounts reserved until reconciled. Record charged failures and separately record unused reservations released on definite rejection. Stop new paid dispatch on overruns or 402. Do not delete incurred daily spend when a session is erased.
+- Track UTC day, feature, provider/model, rate version, attempts, hits, charged failures, units, reserved/estimated/confirmed costs and latency. Split question, verdict, TTS by role, STT, OCR, translation, transliteration, Prism and authorized evaluations. Count reasoning as a subset of completion and cached input as a subset of input. On deletion detach unresolved charges from personal data. Retain only a random settlement ID, accounting units, UTC window and amount until resolved, then aggregate. Never release a disputed reservation on deletion. Never log reasoning traces or reader content.
+
+## Gemini decision
+
+Keep Gemini disabled. No double routing, shadow calls, speculative fallback or free-tier assumption. Only consider a separately authorized, capped benchmark on synthetic data after checking [Google AI Studio docs](https://aistudio.google.com/docs) and [current paid rates](https://ai.google.dev/gemini-api/docs/pricing). Compare a named version against the optimized Sarvam route on identical inputs. Include thinking, cache charges, retries, conversion to INR at a recorded exchange rate and all shared operations. Require lower end-to-end cost per accepted result, all quality gates and p95 latency within 10% of Sarvam. If evidence is inconclusive stay with Sarvam. Any approved future option selects one provider before dispatch and requires separate privacy review.

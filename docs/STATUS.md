@@ -1,0 +1,29 @@
+# Delivery log
+
+Backend B0–B5 implemented and verified offline with deterministic recording fakes, real temp on-disk SQLite, real FFmpeg/ffprobe, Alembic migrations, OpenAPI export, loopback CLI demo, and a Chapterly-inspired React/Vite frontend (`web/`) configured for Cloudflare Pages. **Live Sarvam SDK calls, live credits, Bulbul speaker IDs, latency, model quality, and public hosting URLs remain unverified** until the user supplies credentials and authorized positive budgets in `.env`.
+
+| Task | Changes | Commands and results | Outstanding checks |
+|---|---|---|---|
+| B0 Foundation | `pyproject.toml`, `uv.lock`, `.env.example` (preserves `SARVAM_API_KEY=`, adds `GEMINI_API_KEY=` disabled placeholder), `alembic.ini`, `migrations/versions/0001_initial.py` (14 tables), `src/book_adalat/config.py`, `storage/database.py` (WAL, FK, `BEGIN IMMEDIATE`), `storage/models.py` (`UTCDateTime`), `storage/private_files.py` (UUID-only safe store) | `uv run alembic upgrade head` (×2) and `uv run alembic check` → exit 0 (`No new upgrade operations detected.`) | Clean-host deploy & backup restore drill |
+| B1 Domain & Credit Ledger | `domain/{clock,errors,entities,evidence,transitions,rubric,appeals,pricing,cache_keys}.py`, `services/{prompts,ports,ledger,starters,housekeeping}.py`, `providers/fake/adapters.py` | `uv run pytest -m "not live" --cov=book_adalat.domain --cov-branch --cov-fail-under=90` → `36 passed, 1 deselected`, **96.23% branch coverage** | Live billing reconciliation against Sarvam usage dashboard |
+| B2 Core Trial API & Worker | `services/trials.py`, `worker/{limits,handlers,runner}.py`, `api/{deps,errors,schemas,sessions,cases,media}.py`, `main.py`, `providers/sarvam/{client,parse,chat,speech,decisions,language,factory}.py`, `scripts/demo.py`, `scripts/probe.py`, `scripts/evaluate.py`, `scripts/export_openapi.py` | `uv run ruff check` → exit 0; `uv run mypy src` → exit 0 (47 files); `uv run python scripts/export_openapi.py` → `docs/openapi.json` (23 operations); real loopback `scripts/demo.py` ran twice with isolated owners and WAV output | Live Sarvam calls (`scripts/probe.py --live --service ...`) |
+| B3 Photo & Audio Safety | `services/media_safety.py` (Pillow re-encode EXIF strip, 8 MiB/16 MP, sandboxed ffprobe/ffmpeg mono 16 kHz WAV `<30s`, bounded safe ZIP reader, HTTPS download host allowlist), `tests/contract/test_media_and_adapters.py` | Real FFmpeg tests verified 0s rejected, 29s accepted, 30s rejected, garbage 415, EXIF stripped, ZIP traversal/symlink/nested blocked, `ApiError(402)` mapped to `credits_unavailable` | Live Parse OCR and live Saaras v4 codemix recording |
+| B4 Optional Services | Explicit on-demand `POST C/media/{kind}` (200 hit / 202 pending / 404 absent / 409 pending / 410 expired), `reaction_requested` Prism gate, `POST C/captions` (same-locale free, translate + romanize partial retention) | E2E verified zero auto-TTS with `speech=true`, expired asset regeneration (fixed `GenerationCacheRow` expiry re-insert bug), same-locale zero-cost caption, `reaction` check | Live Bulbul v4 speaker IDs (`VOICE_HI_IN_*`, `VOICE_EN_IN_JUDGE`) and live Mayura/Prism |
+| B5 Appeals, Privacy & Deploy | `POST C/appeals` (rounds 0–3, exact due `-1s/+0s`, replay keeps same child), `POST C/advance` isolated per demo series, `DELETE /series/{id}` & `DELETE /session` with `revoked_ids` replay, `.github/workflows/ci.yml`, `deploy/Dockerfile`, `.dockerignore` | Privacy suite verified Origin, CSRF, `If-Match` 428/412 before phase checks, idempotency 409/replay-before-version, `Cache-Control: no-store`, XSS plain text, deletion erasure | Live container deployment on persistent disk host |
+| Frontend (`web/`) | Chapterly-inspired editorial UI (`Newsreader`, `Noto Serif Devanagari`, `Inter`, `Caveat`), hero drop-cap page + SVG underline + margin note + cycling toast, marquee, sticky 4-step crimson-rail interactive Workbench wired to all `/api/v1/*` routes, 8-spine bookshelf + teacup, 6-card fanned starter deck, FAQ accordion, nocturnal pendant-lamp footer, Cloudflare Pages config (`web/wrangler.toml`, `web/public/_headers`, `web/public/_redirects`) | `cd web; npm run build` → `tsc -b && vite build` exit 0 in 948ms (`272 kB` JS / `83 kB` gzip) | Visual preview & Cloudflare Pages deployment after user signs in |
+
+## Documented deviations from initial handoff
+
+1. **Frontend included (`web/`):** Explicitly requested by the user based on the Chapterly reference video, overriding the initial backend-only note in `AGENTS.md`.
+2. **`GET /api/v1/starters`:** Added safe read-only preview route returning starter `id`, `locale`, `mode`, `subject`, `text`, and `question` (never exposes `check`) so the UI starter deck populates cleanly without leaking worked answers. Verified in `tests/e2e/test_api_flows.py`.
+3. **`GEMINI_API_KEY=` placeholder in `.env.example`:** Explicitly requested by user to document where to place a Gemini key later. Per `docs/CREDIT_POLICY.md`, Gemini stays **disabled and unrouted** (`capabilities.gemini_enabled = false`).
+4. **GitHub push authorized by user:** Explicitly authorized to push to `chauhanaman41/Book-Adalat`.
+
+## Verification scope & remaining live checks
+
+All backend checks passed offline against real SQLite, real FFmpeg/ffprobe, real loopback HTTP, and recording fake providers with outbound non-loopback sockets blocked. **Not yet run / unverified:**
+- Live `scripts/probe.py --live --service {parse,prosecutor,judge,listen,speak,prism,captions}`
+- Live user voice-note recording test (`saaras:v4` codemix) and live public-domain PDF/photo test
+- Live `scripts/evaluate.py --mode live` across `eval/defences.json`
+- Cloudflare Pages live deployment (`web/wrangler.toml`) and persistent container host for FastAPI + SQLite + `/data`
+- B6 items (`signed share receipt`, `stdio MCP`, `beta Pro blind ratings`) remain deferred per `AGENTS.md` until live core gates pass.
