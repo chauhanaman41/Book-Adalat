@@ -12,7 +12,7 @@ __pycache__/
 htmlcov/
 dist/
 build/
-data/
+/data/
 *.sqlite*
 *.db*
 *.log
