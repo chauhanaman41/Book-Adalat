@@ -524,28 +524,38 @@ export default function App() {
             </div>
 
             <div className="deck-grid">
-              {(starters.length > 0 ? starters : []).map((card, idx) => (
-                <button
-                  key={card.id}
-                  type="button"
-                  className="starter-card"
-                  onClick={() => void launchStarterQuick(card.locale)}
-                >
-                  <div>
-                    <div className="starter-meta">
-                      <span>NO. {idx + 1}</span>
-                      <span>
-                        {card.mode} · {card.locale}
-                      </span>
+              {starters.length > 0 ? (
+                starters.map((card, idx) => (
+                  <button
+                    key={card.id}
+                    type="button"
+                    className="starter-card"
+                    onClick={() => void launchStarterQuick(card.locale)}
+                  >
+                    <div>
+                      <div className="starter-meta">
+                        <span>NO. {idx + 1}</span>
+                        <span>
+                          {card.mode} · {card.locale}
+                        </span>
+                      </div>
+                      <h3 className="starter-question" style={{ marginTop: 12 }}>
+                        {card.question}
+                      </h3>
                     </div>
-                    <h3 className="starter-question" style={{ marginTop: 12 }}>
-                      {card.question}
-                    </h3>
-                  </div>
-                  <p className="starter-excerpt">{card.text}</p>
-                  <span className="starter-cta">Put on trial →</span>
-                </button>
-              ))}
+                    <p className="starter-excerpt">{card.text}</p>
+                    <span className="starter-cta">Put on trial →</span>
+                  </button>
+                ))
+              ) : (
+                <div
+                  className="wb-alert info"
+                  style={{ gridColumn: "1 / -1", textAlign: "center" }}
+                >
+                  Starter cards load from <code>GET /api/v1/starters</code> once the FastAPI
+                  backend is connected via <code>VITE_API_BASE_URL</code>.
+                </div>
+              )}
             </div>
           </div>
         </section>
