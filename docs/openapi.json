@@ -261,6 +261,19 @@
             "default": false,
             "title": "Speech",
             "type": "boolean"
+          },
+          "starter_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starter Id"
           }
         },
         "title": "QuickCaseRequest",

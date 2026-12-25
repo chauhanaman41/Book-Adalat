@@ -123,7 +123,13 @@ class CreditLedger:
         allow_third_poll: bool = False,
     ) -> AttemptRow:
         """Reserve budget and create a PREPARED attempt row inside the caller's write transaction."""
-        self.rate_card.ensure_valid(now)
+        simulation = (
+            self.settings.APP_ENV == "local"
+            and self.settings.PROVIDER_MODE == "fake"
+            and provider == "fake"
+        )
+        if not simulation:
+            self.rate_card.ensure_valid(now)
 
         day = utc_day_str(now)
         reset_at = next_utc_midnight(now)
@@ -136,7 +142,7 @@ class CreditLedger:
                 reset_at=reset_at,
             )
 
-        if not is_paid_call:
+        if not is_paid_call or simulation:
             # Read-only polls count against DAILY_PROVIDER_CALL_LIMIT, not monetary spend or paid-write cap.
             existing_count = len(
                 sess.scalars(
@@ -256,10 +262,19 @@ class CreditLedger:
         now: datetime,
     ) -> AttemptRow:
         """Recheck limits at actual dispatch, rolling unsent reservation across UTC midnight if needed."""
-        self.rate_card.ensure_valid(now)
         attempt = sess.get(AttemptRow, attempt_id)
         if attempt is None:
             raise DomainError("attempt_missing", "Attempt record not found.", status_code=404)
+        if self.settings.APP_ENV == "local" and (attempt.provider == "fake") != (
+            self.settings.PROVIDER_MODE == "fake"
+        ):
+            raise DomainError(
+                "provider_changed",
+                "This request belongs to another provider mode.",
+                status_code=409,
+            )
+        if not (self.settings.APP_ENV == "local" and attempt.provider == "fake"):
+            self.rate_card.ensure_valid(now)
         if attempt.dispatch_state != DispatchState.PREPARED.value:
             return attempt
 

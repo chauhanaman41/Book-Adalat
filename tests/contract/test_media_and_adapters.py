@@ -128,7 +128,7 @@ def test_sarvam_adapters_synthetic_contracts() -> None:
             finish_reason="length",
         )  # type: ignore[arg-type]
     )
-    with pytest.raises(OutputContractError):
+    with pytest.raises(ProviderError) as failed:
         trunc_adapter.charge(
             mode=Mode.NONFICTION,
             subject=None,
@@ -140,10 +140,13 @@ def test_sarvam_adapters_synthetic_contracts() -> None:
             operation_id="op1",
         )
 
+    assert failed.value.code == "invalid_output"
+    assert failed.value.units["output_tokens"] == 50
+    assert isinstance(failed.value.__cause__, OutputContractError)
     reasoning_only = SarvamProsecutorAdapter(
         _chat_client(SimpleNamespace(content=None, reasoning_content="thinking..."))  # type: ignore[arg-type]
     )
-    with pytest.raises(OutputContractError):
+    with pytest.raises(ProviderError) as failed:
         reasoning_only.charge(
             mode=Mode.NONFICTION,
             subject=None,
@@ -155,12 +158,14 @@ def test_sarvam_adapters_synthetic_contracts() -> None:
             operation_id="op2",
         )
 
+    assert failed.value.units["reasoning_tokens"] == 10
+    assert isinstance(failed.value.__cause__, OutputContractError)
     # Valid Judge returns cached/reasoning usage cleanly.
     from datetime import UTC, datetime
 
     from book_adalat.domain.clock import FixedClock
 
-    valid_json = '{"relevance":4,"evidence":2,"reasoning":2,"strength":"Good","missed_id":"L1","feedback":"Cite L1","next_read":"Re-read L1"}'
+    valid_json = '{"basis":"supported","support_id":"L1","relevance":4,"evidence":2,"reasoning":2,"strength":"Good","missed_id":"L1","feedback":"Cite L1","next_read":"Re-read L1"}'
     j_adapter = SarvamJudgeAdapter(
         _chat_client(SimpleNamespace(content=valid_json)),  # type: ignore[arg-type]
         clock=FixedClock(datetime(2026, 12, 25, 12, 0, 0, tzinfo=UTC)),

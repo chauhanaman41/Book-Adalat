@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from book_adalat.domain.entities import Charge, EvidenceLine, Locale, StarterCard
+from book_adalat.domain.errors import ValidationDomainError
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -50,6 +51,7 @@ def choose_starter_card(
     court_locale: Locale,
     served_starter_ids_in_order: list[str],
     samples_dir: str | None = None,
+    starter_id: str | None = None,
     include_fiction: bool = True,
 ) -> StarterCard:
     """Pick an unseen starter for this owner & locale; cycle least-recently-served after exhaustion."""
@@ -58,6 +60,11 @@ def choose_starter_card(
         for card in load_starter_cards(samples_dir)
         if card.locale == court_locale and (include_fiction or card.mode.value != "fiction")
     ]
+    if starter_id is not None:
+        for card in cards:
+            if card.id == starter_id:
+                return card
+        raise ValidationDomainError("Unknown starter for this language.", code="invalid_starter")
     if not cards:
         raise ValueError(f"No starter cards available for locale {court_locale.value}.")
 

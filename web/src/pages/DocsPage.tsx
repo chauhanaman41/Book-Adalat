@@ -230,7 +230,7 @@ export function DocsPage({ onNavigate }: DocsPageProps) {
                   <tr>
                     <td>Offline Test Suite</td>
                     <td>pytest + FFmpeg + SQLite</td>
-                    <td>36 passed, 96.23% branch cov</td>
+                    <td>36 passed, 96.23% domain coverage</td>
                     <td>—</td>
                     <td>₹0.0000</td>
                   </tr>
@@ -239,7 +239,7 @@ export function DocsPage({ onNavigate }: DocsPageProps) {
             </div>
             <p style={{ fontSize: 13, color: "var(--ink-faint)", marginTop: 10 }}>
               Note: Live probe total for all 7 services was under ₹0.90. Setting Judge reasoning
-              effort to <code>none</code> eliminated truncation and cut per-verdict cost by ~16×.
+              effort to <code>none</code> resolved the observed truncation. The earlier Judge scored 8 of 15 answers in range against a target of 13. The revised rubric awaits live validation.
             </p>
           </section>
 

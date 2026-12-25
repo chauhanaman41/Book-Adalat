@@ -22,6 +22,7 @@ class SampleCaseRequest(StrictRequest):
 
 
 class QuickCaseRequest(StrictRequest):
+    starter_id: str | None = Field(None, min_length=1, max_length=80)
     note: str | None = None
     court_locale: Locale = Locale.EN_IN
     speech: bool = False

@@ -19,6 +19,8 @@ def require(condition, message):
 for path in ["README.md", "AGENTS.md", "prompts/README.md", "docs/STATUS.md"]:
     require(read(path).strip(), path)
 for link in re.findall(r"\]\(([^)]+)\)", read("README.md")):
+    if link.startswith(("http://", "https://")):
+        continue
     require((ROOT / link.replace("%20", " ")).is_file(), link)
 for folder in [
     "api",

@@ -56,7 +56,7 @@ export function Workbench({
   backendConnected,
   activeCase,
   previewStarter,
-  onCaseChange,
+  onCaseChange: publish,
   onClearPreview,
   activeTab,
   onTabChange,
@@ -91,6 +91,17 @@ export function Workbench({
   const [recordSeconds, setRecordSeconds] = useState(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const alive = useRef(true);
+  const requestId = useRef(0);
+  const streamRef = useRef<MediaStream | null>(null);
+  const urls = useRef<Partial<Record<MediaKind, string>>>({});
+  const [pollSequence, setPollSequence] = useState(0);
+  const [pollPaused, setPollPaused] = useState(false);
+  const live = capabilities?.provider_mode === "live";
+  const paidPaused = live && !capabilities.paid_available;
+  function onCaseChange(next: CaseSnapshot | null) {
+    if (alive.current) publish(next);
+  }
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -129,34 +140,76 @@ export function Workbench({
       activeCase.captions.some((c) => c.status === "pending");
     if (!needsPoll) return;
 
-    const timer = window.setTimeout(async () => {
+    let cancelled = false;
+    let retries = 0;
+    let timer: number;
+    async function poll(current: CaseSnapshot) {
       try {
-        const next = await api.getCase(activeCase.id);
+        const next = await api.getCase(current.id);
+        if (cancelled || !alive.current || next.id !== current.id || next.version < current.version) return;
+        setPollPaused(false);
         onCaseChange(next);
-        if (next.phase === "charge_review" && activeCase.phase === "charging") {
-          onTabChange("question");
-        } else if (next.phase === "evidence_review" && activeCase.phase === "parsing") {
-          onTabChange("passage");
-        } else if (next.phase === "transcript_review" && activeCase.phase === "transcribing") {
-          onTabChange("answer");
-        } else if (next.phase === "decided" && activeCase.phase === "judging") {
-          onTabChange("feedback");
+        if (next.phase !== current.phase) {
+          if (next.phase === "charge_review") onTabChange("question");
+          if (next.phase === "evidence_review") onTabChange("passage");
+          if (next.phase === "transcript_review") onTabChange("answer");
+          if (next.phase === "decided") onTabChange("feedback");
         }
       } catch (err) {
-        handleError(err);
+        if (cancelled || !alive.current) return;
+        if (retries < 3 && (!(err instanceof ApiClientError) || err.detail.retryable || err.status === 429)) {
+          const seconds = err instanceof ApiClientError ? err.detail.retry_after_seconds : null;
+          timer = window.setTimeout(() => void poll(current), 1000 * Math.max(seconds ?? 0, 2 ** ++retries));
+        } else {
+          handleError(err);
+          setPollPaused(true);
+        }
       }
-    }, 1000);
-    return () => window.clearTimeout(timer);
-  }, [activeCase]);
+    }
+    timer = window.setTimeout(() => void poll(activeCase), 1000);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [activeCase, pollSequence]);
 
+  function discardRecording() {
+    requestId.current++;
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (timerRef.current !== null) window.clearInterval(timerRef.current);
+    if (recorder) {
+      recorder.onstop = null;
+      recorder.ondataavailable = null;
+      if (recorder.state !== "inactive") recorder.stop();
+    }
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
+    chunksRef.current = [];
+    setRecording(false);
+  }
+
+  // Both parents key the workbench by case ID. No clip or recorder survives a switch.
   useEffect(() => {
+    alive.current = true;
+    window.addEventListener("pagehide", discardRecording);
     return () => {
-      Object.values(audioUrls).forEach((u) => {
-        if (u) URL.revokeObjectURL(u);
-      });
-      if (timerRef.current) window.clearInterval(timerRef.current);
+      alive.current = false;
+      window.removeEventListener("pagehide", discardRecording);
+      discardRecording();
+      Object.values(urls.current).forEach(url => { if (url) URL.revokeObjectURL(url); });
+      urls.current = {};
     };
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== "answer") discardRecording();
+  }, [activeTab]);
+
+  function keepAudio(kind: MediaKind, url: string) {
+    if (!alive.current) { URL.revokeObjectURL(url); return; }
+    const previous = urls.current[kind];
+    if (previous) URL.revokeObjectURL(previous);
+    urls.current[kind] = url;
+    setAudioUrls({ ...urls.current });
+  }
 
   useEffect(() => {
     if (activeTab === "history" && backendConnected) {
@@ -207,14 +260,28 @@ export function Workbench({
       });
       return;
     }
+    if (recorderRef.current) return;
+    const id = ++requestId.current;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!alive.current || id !== requestId.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      streamRef.current = stream;
       const recorder = new MediaRecorder(stream);
       chunksRef.current = [];
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) chunksRef.current.push(ev.data);
       };
+      recorder.onerror = () => {
+        discardRecording();
+        setBanner({ kind: "error", text: "Recording interrupted. Try again or type your answer." });
+      };
       recorder.onstop = async () => {
+        if (id !== requestId.current || !alive.current) return;
+        recorderRef.current = null;
+        streamRef.current = null;
         stream.getTracks().forEach((t) => t.stop());
         if (timerRef.current) window.clearInterval(timerRef.current);
         setRecording(false);
@@ -229,16 +296,14 @@ export function Workbench({
       setRecordSeconds(0);
       setRecording(true);
       recorder.start();
+      let elapsed = 0;
       timerRef.current = window.setInterval(() => {
-        setRecordSeconds((prev) => {
-          if (prev >= 28) {
-            recorder.stop();
-            return 28;
-          }
-          return prev + 1;
-        });
+        setRecordSeconds(++elapsed);
+        if (elapsed >= 29 && recorder.state === "recording") recorder.stop();
       }, 1000);
     } catch {
+      if (id !== requestId.current) return;
+      discardRecording();
       setBanner({
         kind: "info",
         text: "Microphone permission wasn’t granted. No problem — just type your answer below.",
@@ -248,6 +313,11 @@ export function Workbench({
 
   async function playMedia(kind: MediaKind) {
     if (!activeCase) return;
+    const role = kind === "charge" ? "prosecutor" : "judge";
+    if (live && activeCase.media[kind] !== "ready" && !capabilities.speech_voices_configured[activeCase.court_locale]?.[role]) {
+      setBanner({kind: "info", text: "Add a verified " + activeCase.court_locale + " " + role + " speaker in .env and restart to listen."});
+      return;
+    }
     await runAction(async () => {
       let snap = activeCase;
       if (snap.media[kind] !== "ready") {
@@ -256,7 +326,7 @@ export function Workbench({
       }
       if (snap.media[kind] === "ready") {
         const url = await api.fetchMediaObjectUrl(snap.id, kind);
-        setAudioUrls((prev) => ({ ...prev, [kind]: url }));
+        keepAudio(kind, url);
       } else {
         setBanner({ kind: "info", text: "Preparing audio for you…" });
       }
@@ -267,7 +337,7 @@ export function Workbench({
     if (!activeCase) return;
     await runAction(async () => {
       const url = await api.fetchMediaObjectUrl(activeCase.id, kind);
-      setAudioUrls((prev) => ({ ...prev, [kind]: url }));
+      keepAudio(kind, url);
     });
   }
 
@@ -312,7 +382,7 @@ export function Workbench({
               {!backendConnected
                 ? "Preview mode"
                 : capabilities?.provider_mode === "live"
-                  ? "Live reading coach"
+                  ? paidPaused ? "Live feedback paused" : "Live reading coach"
                   : "Practice mode"}
             </strong>
           </div>
@@ -328,7 +398,7 @@ export function Workbench({
                 void runAction(async () => {
                   await api.deleteSeries(activeCase.series_id);
                   onCaseChange(null);
-                  setAudioUrls({});
+                  discardRecording();
                   onTabChange("passage");
                   setBanner({ kind: "info", text: "This reading was removed from your notebook." });
                 })
@@ -364,6 +434,14 @@ export function Workbench({
           </div>
         )}
 
+        {pollPaused && <button className="btn-pill btn-ghost btn-sm" type="button" onClick={() => {
+          setPollPaused(false); setBanner(null); setPollSequence(n => n + 1);
+        }}>Resume checking</button>}
+        {paidPaused && <div className="wb-alert info" role="status">
+          {capabilities.rate_card_expired ? "Pricing has expired. Verify current rates before renewing the rate card."
+            : !capabilities.budgets_configured ? "Live feedback needs positive DAILY_BUDGET_INR and SESSION_BUDGET_INR in .env. Restart the local server after editing."
+            : "Your usage limit has been reached. You can still read starter cards and saved cases."}
+        </div>}
         {banner && (
           <div className={`wb-alert ${banner.kind === "info" ? "info" : ""}`} role="alert">
             {banner.text}
@@ -944,7 +1022,7 @@ export function Workbench({
                       <button
                         type="button"
                         className="btn-pill btn-crimson"
-                        disabled={busy || !defenceText.trim()}
+                        disabled={busy || recording || !defenceText.trim()}
                         onClick={() =>
                           void runAction(async () => {
                             const snap = await api.submitAnswer(
@@ -987,11 +1065,11 @@ export function Workbench({
                     type="button"
                     className={`btn-pill ${recording ? "btn-crimson" : "btn-dark"}`}
                     onClick={() => (recording ? recorderRef.current?.stop() : void startRecording())}
-                    disabled={busy}
+                    disabled={busy || capabilities?.recording_available === false}
                   >
                     {recording
                       ? `Stop recording (${recordSeconds}s / 29s)`
-                      : "Record a short answer"}
+                      : capabilities?.recording_available === false ? "Install FFmpeg to record" : "Record a short answer"}
                   </button>
                   <span style={{ fontSize: 12.5, color: "var(--ink-faint)" }}>
                     Up to 29 seconds, or type below.
@@ -1007,7 +1085,7 @@ export function Workbench({
                   type="button"
                   className="btn-pill btn-ghost"
                   style={{ justifySelf: "start" }}
-                  disabled={busy || !defenceText.trim()}
+                  disabled={busy || recording || !defenceText.trim()}
                   onClick={() =>
                     void runAction(async () => {
                       const snap = await api.submitTextDefence(
@@ -1201,7 +1279,8 @@ export function Workbench({
                   <button
                     type="button"
                     className="btn-pill btn-ghost btn-sm"
-                    disabled={busy}
+                    disabled={busy || !capabilities?.captions_enabled}
+                    title={capabilities?.captions_enabled ? undefined : "Set CAPTIONS_ENABLED=true to translate"}
                     onClick={() =>
                       void runAction(async () => {
                         const target: Locale =

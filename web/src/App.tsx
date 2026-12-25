@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type Capabilities, type CaseSnapshot, type StarterPreview } from "./api.ts";
+import { api, ApiClientError, type Capabilities, type CaseSnapshot, type StarterPreview } from "./api.ts";
 import {
   CrescentMoonSvg,
   InkwellSvg,
@@ -351,6 +351,7 @@ export default function App() {
   const [route, setRoute] = useState<AppRoute>(() => parseRoute(window.location.pathname));
 
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
+  const [connectionError, setConnectionError] = useState("");
   const [backendConnected, setBackendConnected] = useState(false);
   const [starters, setStarters] = useState<StarterPreview[]>(FALLBACK_STARTERS);
   const [activeCase, setActiveCase] = useState<CaseSnapshot | null>(null);
@@ -428,7 +429,12 @@ export default function App() {
         setCapabilities(info.capabilities);
         setBackendConnected(true);
       })
-      .catch(() => {
+      .catch((error) => {
+        setConnectionError(error instanceof ApiClientError && error.detail.code === "origin_forbidden"
+          ? "The server rejected this address. Open http://127.0.0.1:8000/app or check PUBLIC_ORIGIN."
+          : ["localhost","127.0.0.1"].includes(location.hostname)
+            ? "Local server unavailable. Check the server terminal, then reload this page."
+            : "Preview mode. Follow the Setup Quest to start your local reading room.");
         setBackendConnected(false);
       });
     api
@@ -488,16 +494,22 @@ export default function App() {
     stepRefs.current[idx]?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
+  const openingStarter = useRef(false);
   async function launchStarterCard(card?: StarterPreview) {
+    if (openingStarter.current) return;
+    setConnectionError(backendConnected ? "" : connectionError);
     if (backendConnected) {
       try {
-        const snap = await api.createQuick({ court_locale: card?.locale ?? "en-IN" });
+        openingStarter.current = true;
+        const snap = await api.createQuick({ starter_id: card?.id, court_locale: card?.locale ?? "en-IN" });
         setPreviewStarter(null);
         setActiveCase(snap);
         navigate("/app");
         return;
-      } catch {
-        // Fall through to preview card in reading room.
+      } catch (error) {
+        setConnectionError(error instanceof Error ? error.message : "Could not open this starter.");
+      } finally {
+        openingStarter.current = false;
       }
     }
     setActiveCase(null);
@@ -547,10 +559,8 @@ export default function App() {
           activeCase={activeCase}
           previewStarter={previewStarter}
           onCaseChange={setActiveCase}
-          onSelectStarter={(card) => {
-            setActiveCase(null);
-            setPreviewStarter(card);
-          }}
+          connectionError={connectionError}
+          onSelectStarter={(card) => void launchStarterCard(card)}
           onClearPreview={() => setPreviewStarter(null)}
           onNavigate={navigate}
         />
@@ -594,13 +604,13 @@ export default function App() {
                     <div className="hero-note-line">
                       <span
                         className={`mode-dot ${
-                          backendConnected && capabilities?.provider_mode === "live" ? "live" : ""
+                          backendConnected && capabilities?.provider_mode === "live" && capabilities.paid_available ? "live" : ""
                         }`}
                       />
                       <span>
                         {backendConnected
                           ? capabilities?.provider_mode === "live"
-                            ? "Live reading coach ready · Audio plays only when you tap Listen"
+                            ? capabilities.paid_available ? "Live reading coach ready · Audio plays only when you tap Listen" : "Live feedback paused · Open the Reading Room for setup details"
                             : "Practice mode ready · Free starter cards need no signup"
                           : "Browse free starter cards anytime · No signup needed"}
                       </span>
@@ -694,6 +704,7 @@ export default function App() {
 
                 {showInteractive ? (
                   <Workbench
+                    key={activeCase?.id ?? "new"}
                     capabilities={capabilities}
                     backendConnected={backendConnected}
                     activeCase={activeCase}

@@ -9,7 +9,17 @@ python scripts/practice.py
 python scripts/practice.py --language hi
 ```
 
-The offline exercise offers a worked answer for self-review. The personalized Sarvam Judge, voice trial and web API are planned. The original [brief](Book%20Adalat%20project%20brief%20and%20build%20plan.md) is preserved. Run `python scripts/check_plan.py` to check the handoff.
+The offline exercise offers a worked answer for self-review. For the full Reading Room, install uv and Node 22+ (including npm), plus FFmpeg for recordings. From the project root run:
+
+```sh
+uv run --frozen --python 3.12 python scripts/start_local.py
+```
+
+Open [the local Reading Room](http://127.0.0.1:8000/app). The launcher preserves an existing .env, checks local settings without provider requests, migrates SQLite and builds the frontend. Use --check for diagnostics alone or --skip-build to reuse web/dist.
+
+New installations use simulated practice. Live use requires explicit PROVIDER_MODE=live, SARVAM_API_KEY and positive DAILY_BUDGET_INR and SESSION_BUDGET_INR. Restart after changes. Hindi voice defaults use [Sarvam’s documented personas](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/best-practices). Verify locale-specific voices before enabling playback and review the price table before changing its expiry. Never commit .env.
+
+The original [brief](Book%20Adalat%20project%20brief%20and%20build%20plan.md) is preserved. Run `python scripts/check_plan.py` to check the handoff.
 
 ## Start here
 

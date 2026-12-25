@@ -52,7 +52,11 @@ from book_adalat.domain.evidence import ground_keyterms, resolve_quote, segment_
 from book_adalat.domain.pricing import estimate_upper_bound_nano_inr
 from book_adalat.domain.transitions import compute_allowed_actions, ensure_transition_allowed
 from book_adalat.services.ledger import CreditLedger
-from book_adalat.services.media_safety import normalize_audio_upload, validate_and_clean_image
+from book_adalat.services.media_safety import (
+    find_media_binary,
+    normalize_audio_upload,
+    validate_and_clean_image,
+)
 from book_adalat.services.ports import ProviderBundle
 from book_adalat.services.starters import (
     choose_starter_card,
@@ -264,6 +268,13 @@ class TrialService:
             "sample_available": sample_available,
             "local_practice_available": sample_available,
             "paid_available": paid_available,
+            "budgets_configured": self.settings.daily_budget_nano_inr > 0
+            and self.settings.session_budget_nano_inr > 0,
+            "rate_card_expired": self.ledger.rate_card.is_expired(now),
+            "rate_card_expires_at": self.ledger.rate_card.expires_at.isoformat(),
+            "recording_available": bool(
+                find_media_binary("ffmpeg") and find_media_binary("ffprobe")
+            ),
             "provider_mode": self.settings.PROVIDER_MODE,
             "demo_clock_enabled": self.settings.DEMO_CLOCK_ENABLED,
             "prism_enabled": self.settings.PRISM_ENABLED,
@@ -1031,10 +1042,13 @@ class TrialService:
         owner_id: str,
         idempotency_key: str,
         note: str | None = None,
+        starter_id: str | None = None,
         court_locale: Locale = Locale.EN_IN,
         speech: bool = False,
         scheduled: bool = False,
     ) -> CommandResult:
+        if starter_id is not None and note is not None:
+            raise ValidationDomainError("Choose a starter or submit a note, not both.")
         cleaned_note = _validate_note(note) if note is not None else None
         digest = _compute_request_digest(
             method="POST",
@@ -1042,6 +1056,7 @@ class TrialService:
             fields={
                 "note": cleaned_note,
                 "note_supplied": note is not None,
+                **({"starter_id": starter_id} if starter_id is not None else {}),
                 "court_locale": court_locale.value,
                 "speech": speech,
                 "scheduled": scheduled,
@@ -1073,6 +1088,7 @@ class TrialService:
                 )
                 card = choose_starter_card(
                     court_locale=court_locale,
+                    starter_id=starter_id,
                     served_starter_ids_in_order=[sid for sid in served if sid],
                 )
                 evidence = segment_evidence(card.text, validate_length=True)

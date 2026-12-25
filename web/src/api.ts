@@ -117,6 +117,10 @@ export interface Capabilities {
   sample_available: boolean;
   local_practice_available: boolean;
   paid_available: boolean;
+  budgets_configured: boolean;
+  rate_card_expired: boolean;
+  rate_card_expires_at: string;
+  recording_available: boolean;
   provider_mode: "fake" | "live";
   demo_clock_enabled: boolean;
   prism_enabled: boolean;
@@ -233,6 +237,52 @@ async function parseSuccessJson<T>(resp: Response): Promise<T> {
   }
 }
 
+// Retain only a digest and UUID for ambiguous writes. A successful identical
+// submission later is a new intent. Never store passages or files in browser storage.
+const uncertain = new Map<string, {key: string; until: number}>();
+
+async function digest(bytes: BufferSource): Promise<string> {
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))).join("-");
+}
+
+async function fingerprint(path: string, init: RequestInit, headers: Record<string, string>) {
+  const fields: unknown[] = [csrfToken, path, init.method, headers["If-Match"]];
+  if (init.body instanceof FormData) {
+    for (const [name, value] of init.body.entries()) {
+      fields.push([name, typeof value === "string" ? value : [value.type, await digest(await value.arrayBuffer())]]);
+    }
+  } else fields.push(init.body);
+  return digest(new TextEncoder().encode(JSON.stringify(fields)));
+}
+
+async function send<T>(path: string, init: RequestInit, headers: Record<string, string>): Promise<T> {
+  const id = headers["Idempotency-Key"] ? await fingerprint(path, init, headers) : "";
+  if (id) {
+    const now = Date.now();
+    for (const [key, entry] of uncertain) if (entry.until <= now) uncertain.delete(key);
+    const pending = uncertain.get(id);
+    if (pending) headers["Idempotency-Key"] = pending.key;
+    else uncertain.set(id, {key: headers["Idempotency-Key"], until: now + 23 * 3600000});
+  }
+  for (let attempt = 0; ; attempt++) {
+    let resp: Response;
+    try {
+      resp = await fetch(API_BASE + path, { ...init, headers, credentials: "include", signal: AbortSignal.timeout(30000) });
+    } catch {
+      if (id && attempt === 0) continue;
+      throw offlineError(0);
+    }
+    if (!resp.ok) {
+      if (resp.status < 500 && resp.status !== 408) uncertain.delete(id);
+      throw await parseError(resp);
+    }
+    const data = resp.status === 204 ? undefined as T : await parseSuccessJson<T>(resp);
+    uncertain.delete(id);
+    if (init.method === "DELETE") uncertain.clear();
+    return data;
+  }
+}
+
 async function reqJson<T>(
   path: string,
   opts: {
@@ -256,24 +306,10 @@ async function reqJson<T>(
   if (opts.version !== undefined) {
     headers["If-Match"] = `"${opts.version}"`;
   }
-  let resp: Response;
-  try {
-    resp = await fetch(`${API_BASE}${path}`, {
-      method: opts.method ?? "GET",
-      headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-      credentials: "include",
-    });
-  } catch {
-    throw offlineError(0);
-  }
-  if (!resp.ok) {
-    throw await parseError(resp);
-  }
-  if (resp.status === 204) {
-    return undefined as T;
-  }
-  return parseSuccessJson<T>(resp);
+  return send<T>(path, {
+    method: opts.method ?? "GET",
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  }, headers);
 }
 
 async function reqForm<T>(
@@ -290,30 +326,18 @@ async function reqForm<T>(
   if (opts.version !== undefined) {
     headers["If-Match"] = `"${opts.version}"`;
   }
-  let resp: Response;
-  try {
-    resp = await fetch(`${API_BASE}${path}`, {
-      method: "POST",
-      headers,
-      body: form,
-      credentials: "include",
-    });
-  } catch {
-    throw offlineError(0);
-  }
-  if (!resp.ok) {
-    throw await parseError(resp);
-  }
-  return parseSuccessJson<T>(resp);
+  return send<T>(path, { method: "POST", body: form }, headers);
 }
+
+let pendingSession: Promise<SessionInfo> | undefined;
 
 export const api = {
   async bootstrap(): Promise<SessionInfo> {
-    const info = await reqJson<SessionInfo>("/api/v1/session", {
+    const info = await (pendingSession ??= reqJson<SessionInfo>("/api/v1/session", {
       method: "POST",
       useCsrf: false,
       idempotent: false,
-    });
+    }).finally(() => { pendingSession = undefined; }));
     csrfToken = info.csrf_token;
     return info;
   },
@@ -358,6 +382,7 @@ export const api = {
   },
 
   async createQuick(opts: {
+    starter_id?: string;
     note?: string;
     court_locale?: Locale;
     speech?: boolean;
@@ -368,6 +393,7 @@ export const api = {
       speech: Boolean(opts.speech),
       scheduled: Boolean(opts.scheduled),
     };
+    if (opts.starter_id !== undefined) body.starter_id = opts.starter_id;
     if (opts.note !== undefined) {
       body.note = opts.note;
     }

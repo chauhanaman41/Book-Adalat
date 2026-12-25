@@ -6,6 +6,7 @@ import { Workbench, type WorkbenchTab } from "../components/Workbench.tsx";
 interface ReadingRoomPageProps {
   capabilities: Capabilities | null;
   backendConnected: boolean;
+  connectionError: string;
   starters: StarterPreview[];
   activeCase: CaseSnapshot | null;
   previewStarter: StarterPreview | null;
@@ -18,6 +19,7 @@ interface ReadingRoomPageProps {
 export function ReadingRoomPage({
   capabilities,
   backendConnected,
+  connectionError,
   starters,
   activeCase,
   previewStarter,
@@ -42,9 +44,11 @@ export function ReadingRoomPage({
             <p className="section-sub" style={{ marginTop: 10, maxWidth: 560 }}>
               {backendConnected
                 ? capabilities?.provider_mode === "live"
-                  ? "Connected to your local reading room with live feedback ready. Audio plays only when you tap Listen."
+                  ? capabilities.paid_available
+                    ? "Connected to your local reading room. Audio plays only when you tap Listen."
+                    : "Live feedback is paused. Your saved work and starter cards are still available."
                   : "Connected to local practice mode. Free starter cards and example passages work without using any credits."
-                : "Running in preview mode right now. Follow the Setup Quest to connect your laptop server and unlock full feedback."}
+                : connectionError || "Connecting to your reading room…"}
             </p>
           </div>
           <div className="wb-row">
@@ -72,6 +76,10 @@ export function ReadingRoomPage({
           </div>
         </div>
 
+        {capabilities?.provider_mode === "live" && !capabilities.rate_card_expired &&
+          Date.parse(capabilities.rate_card_expires_at) - Date.now() < 7 * 86400000 &&
+          <p className="wb-alert info">Review provider pricing by {capabilities.rate_card_expires_at.slice(0, 10)} to keep live feedback available.</p>}
+        {backendConnected && connectionError && <p className="wb-alert" role="alert">{connectionError}</p>}
         {!activeCase && starters.length > 0 && (
           <div className="room-chips">
             <span className="room-chips-label">Quick starters:</span>
@@ -93,6 +101,7 @@ export function ReadingRoomPage({
 
         <div className="room-workbench-wrap">
           <Workbench
+            key={activeCase?.id ?? "new"}
             capabilities={capabilities}
             backendConnected={backendConnected}
             activeCase={activeCase}

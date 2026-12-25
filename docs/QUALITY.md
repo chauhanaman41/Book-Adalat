@@ -50,6 +50,13 @@ Use a fake clock, a recording provider and a temporary database. Fail tests on a
 
 Check recovery from partial OCR, expired media, insufficient evidence and empty audio against [API recovery](API.md#recovery). Test child creation replay returns the same child. Verify a second client in the same authenticated session can delete while a job is in flight without reviving private cache data. Restore a backup taken before erasure and verify deleted records stay inaccessible.
 
+## Release regression checks
+
+- Run the browser smoke test after building web/dist with Playwright and its headless Chromium available to Node. From the repository root run node web/tests/reading-room.cjs. Set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH if using an installed Chromium executable. The test uses an isolated fake server, mock microphone and loopback-only browser requests.
+- Run python scripts/evaluate.py --mode fake --extended for the offline report. The heuristic fake can fail the thresholds. Its scores do not establish live accuracy.
+- A live run requires explicit permission, a migrated ledger, live configuration and a positive --max-inr run allowance in addition to existing session and daily limits. Each run uses a fresh synthetic session. The default 20-call session limit will stop the extended suite early. The command exits 2 on invalid authorization parameters and 1 on incomplete, erroneous or below-threshold results. Stop on an ambiguous provider outcome and reconcile before another run.
+- The optional extended set adds 35 provisional examples across prepared cards and personal reflection. Require at least 31/35 separately, while retaining 13/15 on the original set. Review new bands with people before interpreting live results.
+
 ## Judge evaluation
 
 Build scripts/evaluate.py. Join eval/defences.json to samples/trial.json. Never send expected bands or focus labels to Judge. Use the production validator and repair budget. Record ID, model, prompt version, score, citation check, latency and failure category in ignored artifacts/. Count failures in denominator. These are proposed human review bands, not empirical results. Freeze reviewed bands before measured runs.

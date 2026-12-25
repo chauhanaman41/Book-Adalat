@@ -92,6 +92,60 @@ def rubric_for_mode(mode: Mode) -> RubricKind:
     return RubricKind.REFLECTION_V1 if mode == Mode.REFLECTION else RubricKind.PASSAGE_V1
 
 
+# Independent ceilings for each level of demonstrated understanding.
+_BASIS_LIMITS = {
+    "empty": (0, 0, 0),
+    "generic": (1, 0, 1),
+    "fabricated": (2, 0, 1),
+    "restatement": (2, 2, 1),
+    "partial": (3, 2, 2),
+    "supported": (4, 3, 3),
+}
+
+
+def validate_calibrated_judge(
+    raw_content: str,
+    *,
+    mode: Mode,
+    evidence: Sequence[EvidenceLine],
+    supplied_evidence_ids: frozenset[str],
+) -> Verdict:
+    """Validate the model's internal classification before publishing the stable v1 verdict."""
+    data = _parse_json_object(raw_content)
+    basis = data.pop("basis", None)
+    if (
+        not isinstance(basis, str)
+        or basis not in _BASIS_LIMITS
+        or (mode == Mode.REFLECTION and basis == "fabricated")
+    ):
+        raise OutputContractError("Invalid grading basis.", fields=("basis",))
+    if "support_id" not in data:
+        raise OutputContractError("Missing support reference.", fields=("support_id",))
+    support = data.pop("support_id")
+    if support is not None and (
+        mode == Mode.REFLECTION
+        or not isinstance(support, str)
+        or support not in supplied_evidence_ids
+        or support not in evidence_map(evidence)
+    ):
+        raise OutputContractError("Unknown support reference.", fields=("support_id",))
+    # Reject malformed or inflated out-of-range raw fields before applying policy.
+    verdict = validate_judge_output(
+        data, mode=mode, evidence=evidence, supplied_evidence_ids=supplied_evidence_ids
+    )
+    rel, detail, reasoning = _BASIS_LIMITS[basis]
+    axis = "specificity" if mode == Mode.REFLECTION else "evidence"
+    if mode != Mode.REFLECTION and support is None:
+        detail = 0
+        rel, reasoning = min(rel, 3), min(reasoning, 2)
+    data["relevance"] = min(verdict.relevance, rel)
+    data[axis] = min(data[axis], detail)
+    data["reasoning"] = min(verdict.reasoning, reasoning)
+    return validate_judge_output(
+        data, mode=mode, evidence=evidence, supplied_evidence_ids=supplied_evidence_ids
+    )
+
+
 def validate_judge_output(
     raw_content: str | dict[str, Any],
     *,

@@ -4,7 +4,11 @@
 
 Run python scripts/practice.py --card bus for a short self-check. Press Enter after thinking through the question. No transmission or persistence. In the eventual live demo, start with a prepared question and a typed answer before showing the photo and voice flow. Explain provider processing before sending personal notes or answers.
 
-## Local setup after B0
+## Local startup
+
+Use the [one-command launcher](../README.md). For diagnostics run uv run --frozen python scripts/start_local.py --check. This inspects configuration without probing a provider. Local fake jobs carry zero monetary charge and require no API key. Direct browser use should start at http://127.0.0.1:8000/app. The localhost alias is also accepted in local mode. Stay on one hostname to retain your session cookie.
+
+## Manual backend setup
 
 PowerShell, from project root. Use a fresh environment file only when absent. Keep the key out of shell history. The planned startup commands are acceptance requirements.
 

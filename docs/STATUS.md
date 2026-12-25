@@ -1,5 +1,16 @@
 # Delivery log
 
+## Local P0 and P1 revision after 3525b32
+
+This revision is local and has not been published. No paid calls were made. The deployed build and previous provider observations below predate these changes.
+
+- Fixed loopback setup, opt-in budgets, capability checks, explicit starter selection, replay-safe transport retries, polling recovery, microphone cleanup and case-scoped audio. See the [launcher instructions](../README.md).
+- Judge v2 now validates support and applies category ceilings. Synthetic adapter tests cover the scoring rules. The 50-example fake command returned 6/15 core and 16/35 additional in range with zero provider errors, correctly exiting 1. This measures the scripted substitute only. Live quality, comparative reasoning performance, Hindi voices and real microphone capture remain unverified for v2. See [verification](QUALITY.md).
+- Offline pytest: 51 passed, one live test deselected, 96.13% domain coverage. Ruff, mypy, plan checks, migrations, TypeScript and Vite passed. A temporary local launch using the prebuilt bundle served all four pages and the starter API. Headless Chromium exercised retries, selection, feedback, stale polling, media cleanup, budget messaging and mobile setup.
+
+## Previous deployment report
+
+
 Backend B0–B5, offline suite, CI parity checks, **all 7 live Sarvam AI service probes**, dynamic 15-case live Judge evaluation, and the multi-page Chapterly-inspired frontend (`/`, `/quest`, `/app`, `/docs`) deployed to Cloudflare Workers Static Assets (`https://book-adalat.chauhanaman41.workers.dev`).
 
 > **Gemini status:** `GEMINI_API_KEY` is stored privately in gitignored `.env`, and Gemini remains **disabled and unrouted** per [CREDIT_POLICY.md](file:///d:/Sarvam%20hackathon/docs/CREDIT_POLICY.md) (`capabilities.gemini_enabled = false`).

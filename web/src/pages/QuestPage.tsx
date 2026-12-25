@@ -24,6 +24,7 @@ interface QuestStep {
   tip?: string;
   winCmd?: string;
   macCmd?: string;
+  linuxCmd?: string;
   cmdLabel?: string;
   art: ReactNode;
 }
@@ -67,8 +68,9 @@ const QUEST_STEPS: QuestStep[] = [
       "Open PowerShell (on Windows) or Terminal (on Mac/Linux) and run these quick installs if any tool is missing:",
     winCmd: "winget install astral-sh.uv\nwinget install OpenJS.NodeJS.LTS\nwinget install Gyan.FFmpeg",
     macCmd: "brew install uv node ffmpeg",
+    linuxCmd: "uv --version && node --version && npm --version && ffmpeg -version && ffprobe -version",
     cmdLabel: "Install missing helpers",
-    tip: "Already have one of them? It will harmlessly tell you it’s already installed.",
+    tip: "Linux: install missing tools with your package manager. Use Node 22+ and reopen your terminal after installing.",
     art: <QuestToolsShot />,
   },
   {
@@ -79,8 +81,8 @@ const QUEST_STEPS: QuestStep[] = [
     story:
       "Now step inside the Book-Adalat folder and prepare your own quiet desk. This creates a clean local notebook where your reading rounds stay private to your computer.",
     action: "Paste these two lines inside the Book-Adalat folder to install everything safely:",
-    winCmd: "uv sync --python 3.12\nuv run alembic upgrade head",
-    macCmd: "uv sync --python 3.12\nuv run alembic upgrade head",
+    winCmd: "uv sync --frozen --python 3.12\nuv run alembic upgrade head",
+    macCmd: "uv sync --frozen --python 3.12\nuv run alembic upgrade head",
     cmdLabel: "Prepare your local desk",
     tip: "You should see your notebook upgrade cleanly without any red error lines.",
     art: <QuestInstallShot />,
@@ -91,13 +93,14 @@ const QUEST_STEPS: QuestStep[] = [
     roman: "V",
     title: "Inscribe Your Secret Scroll",
     story:
-      "Free starter cards work without any key. To unlock live questions, feedback, voice answers, and Hindi translations, copy the blank template into a private file named .env.",
+      "Practice works without a key. This opens your private .env and preserves existing settings. For free practice, leave the defaults unchanged.",
     action:
-      "Copy .env.example to .env, paste your own Sarvam key on the SARVAM_API_KEY= line, switch PROVIDER_MODE=live, and pick a small daily limit such as 5.00:",
-    winCmd: "Copy-Item .env.example .env\nnotepad .env",
-    macCmd: "cp .env.example .env\nopen -e .env",
+      "Optional live mode: set SARVAM_API_KEY, PROVIDER_MODE=live and both DAILY_BUDGET_INR and SESSION_BUDGET_INR to positive limits you authorize. Save and close.",
+    winCmd: "if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }\nnotepad .env",
+    macCmd: "test -e .env || cp -n .env.example .env\nopen -e .env",
+    linuxCmd: "test -e .env || cp -n .env.example .env\nnano .env",
     cmdLabel: "Create and open your private .env",
-    tip: "Keep .env on your laptop only — never share it, screenshot it, or upload it to GitHub.",
+    tip: "Never share .env. For captions set CAPTIONS_ENABLED=true. Keep both Hindi speaker IDs from the template for playback.",
     art: <QuestEnvShot />,
   },
   {
@@ -109,9 +112,9 @@ const QUEST_STEPS: QuestStep[] = [
       "One final spark brings the whole hall to life. Build the reading pages once, then light the local server so everything runs right inside your browser.",
     action: "Run these commands from the Book-Adalat folder:",
     winCmd:
-      "cd web; npm install; npm run build; cd ..\nuv run uvicorn book_adalat.main:app --host 127.0.0.1 --port 8000",
+      "uv run --frozen python scripts/start_local.py",
     macCmd:
-      "cd web && npm install && npm run build && cd ..\nuv run uvicorn book_adalat.main:app --host 127.0.0.1 --port 8000",
+      "uv run --frozen python scripts/start_local.py",
     cmdLabel: "Build & start your local server",
     tip: "Keep that window open while you read. Press Ctrl + C anytime to turn the lamp off.",
     art: <QuestLaunchShot />,
@@ -133,7 +136,7 @@ const STORAGE_KEY = "book_adalat_quest_done_v1";
 
 export function QuestPage({ onNavigate }: QuestPageProps) {
   const [stepIdx, setStepIdx] = useState(0);
-  const [os, setOs] = useState<"win" | "mac">("win");
+  const [os, setOs] = useState<"win" | "mac" | "linux">(() => /Mac/.test(navigator.platform) ? "mac" : /Linux/.test(navigator.platform) ? "linux" : "win");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [completed, setCompleted] = useState<number[]>(() => {
     try {
@@ -218,7 +221,7 @@ export function QuestPage({ onNavigate }: QuestPageProps) {
     }
   }
 
-  const commandText = os === "win" ? step.winCmd : step.macCmd;
+  const commandText = os === "win" ? step.winCmd : os === "linux" ? step.linuxCmd ?? step.macCmd : step.macCmd;
 
   return (
     <main className="quest-stage" aria-label="Setup quest walkthrough">
@@ -241,7 +244,10 @@ export function QuestPage({ onNavigate }: QuestPageProps) {
               className={os === "mac" ? "active" : ""}
               onClick={() => setOs("mac")}
             >
-              Mac / Linux
+              Mac
+            </button>
+            <button type="button" className={os === "linux" ? "active" : ""} onClick={() => setOs("linux")}>
+              Linux
             </button>
           </span>
           <span className="wb-phase-pill neutral">

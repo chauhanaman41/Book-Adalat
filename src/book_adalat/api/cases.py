@@ -117,6 +117,7 @@ def create_quick_case(
         owner_id=session_row.id,
         idempotency_key=idem_key,
         note=body.note,
+        starter_id=body.starter_id,
         court_locale=body.court_locale,
         speech=body.speech,
         scheduled=body.scheduled,

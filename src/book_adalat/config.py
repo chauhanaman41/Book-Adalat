@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     PROVIDER_MODE: Literal["fake", "live"] = "fake"
     SARVAM_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
-    PUBLIC_ORIGIN: str = "http://localhost:8000"
+    PUBLIC_ORIGIN: str = "http://127.0.0.1:8000"
     ALLOWED_ORIGINS: str = ""
     DATA_DIR: Path = Path("./data")
     SESSION_TTL_DAYS: int = Field(default=14, ge=1, le=90)
@@ -34,9 +34,9 @@ class Settings(BaseSettings):
     CAPTIONS_ENABLED: bool = False
     PRONUNCIATION_DICT_ID: str = ""
     VOICE_EN_IN_PROSECUTOR: str = "simran_en_customer"
-    VOICE_EN_IN_JUDGE: str = ""
-    VOICE_HI_IN_PROSECUTOR: str = ""
-    VOICE_HI_IN_JUDGE: str = ""
+    VOICE_EN_IN_JUDGE: str = "simran_en_customer"
+    VOICE_HI_IN_PROSECUTOR: str = "shubh_hi_customer"
+    VOICE_HI_IN_JUDGE: str = "aparna_hi_customer"
     DAILY_PROVIDER_CALL_LIMIT: int = Field(default=200, ge=0)
     SESSION_PAID_CALL_LIMIT: int = Field(default=20, ge=0)
     DAILY_BUDGET_INR: str = "0"
@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     TTS_MODEL: str = "bulbul:v4-flash"
     PRISM_MODEL: str = "sarvam-prism"
     TRANSLATE_MODEL: str = "mayura:v1"
-    PROMPT_VERSION: str = "v1"
+    PROMPT_VERSION: str = "v2"
     SCHEMA_VERSION: str = "v1"
     RATE_LIMIT_CASES_PER_SESSION_HOUR: int = Field(default=5, ge=1)
     RATE_LIMIT_CASES_PER_IP_HOUR: int = Field(default=20, ge=1)
@@ -85,6 +85,9 @@ class Settings(BaseSettings):
     def allowed_origins(self) -> tuple[str, ...]:
         origins = {self.PUBLIC_ORIGIN.rstrip("/")}
         origins.update(o.rstrip("/") for o in _parse_csv(self.ALLOWED_ORIGINS))
+        loopback = {"http://127.0.0.1:8000", "http://localhost:8000"}
+        if self.APP_ENV == "local" and self.PUBLIC_ORIGIN.rstrip("/") in loopback:
+            origins.update(loopback)
         return tuple(sorted(origins))
 
     @property

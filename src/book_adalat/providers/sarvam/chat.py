@@ -16,7 +16,7 @@ from book_adalat.domain.entities import (
     UsageUnits,
 )
 from book_adalat.domain.errors import OutputContractError, ProviderError
-from book_adalat.domain.rubric import validate_judge_output, validate_prosecutor_output
+from book_adalat.domain.rubric import validate_calibrated_judge, validate_prosecutor_output
 from book_adalat.providers.sarvam.client import map_sarvam_exception
 from book_adalat.services.prompts import judge_system_prompt, prosecutor_system_prompt
 
@@ -113,7 +113,10 @@ class SarvamProsecutorAdapter:
         except Exception as exc:
             raise map_sarvam_exception(exc, operation="prosecutor", is_write=True) from exc
 
-        content, usage = _extract_content_only(response)
+        try:
+            content, usage = _extract_content_only(response)
+        except OutputContractError as exc:
+            raise _attach_usage(exc, _extract_usage(response)) from exc
         try:
             charge, insufficient = validate_prosecutor_output(content, mode=mode, evidence=evidence)
         except OutputContractError as exc:
@@ -188,10 +191,13 @@ class SarvamJudgeAdapter:
         except Exception as exc:
             raise map_sarvam_exception(exc, operation="judge", is_write=True) from exc
 
-        content, usage = _extract_content_only(response)
+        try:
+            content, usage = _extract_content_only(response)
+        except OutputContractError as exc:
+            raise _attach_usage(exc, _extract_usage(response)) from exc
         supplied_ids = frozenset(line.id for line in evidence)
         try:
-            verdict = validate_judge_output(
+            verdict = validate_calibrated_judge(
                 content,
                 mode=mode,
                 evidence=evidence,
