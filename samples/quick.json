@@ -1,57 +1,122 @@
 [
   {
-    "id": "bus",
-    "text": "A town made buses free on Fridays. Friday ridership doubled. The same week, a bridge closed to cars.",
-    "question": "What makes it hard to credit free fares for the whole increase?",
-    "check": "The bridge closure also changed how people could travel. Both changes could explain the increase. Compare Fridays after the bridge reopens while fares stay free.",
-    "locale": "en-IN",
-    "mode": "nonfiction",
-    "line_id": "L1"
-  },
-  {
-    "id": "library",
-    "text": "A library asked its weekday visitors about opening on Sundays. Most said they would never come on a Sunday.",
-    "question": "Whose opinion might change the library’s decision?",
-    "check": "People who cannot visit on weekdays were easy to miss. Ask them before concluding there is little Sunday demand.",
-    "locale": "en-IN",
-    "mode": "nonfiction",
-    "line_id": "L1"
-  },
-  {
-    "id": "key",
-    "text": "Mira promised to keep the garden locked. At dawn she found a lost dog inside. She opened the gate and stayed until its owner came.",
-    "question": "How could you defend Mira while acknowledging the promise she broke?",
-    "check": "Opening the gate broke the promise, but staying with the dog suggests she still took responsibility. The passage leaves her exact motive open.",
+    "id": "alice",
+    "text": "A rabbit runs past Alice, worrying aloud about the time. She barely notices the talking. Then it pulls a watch from its waistcoat. Burning with curiosity, Alice follows it underground without a thought for how she’ll get back.",
+    "question": "Alice is accused of being reckless. What made following this particular rabbit worth the risk?",
+    "check": "The watch and waistcoat make this a discovery she might never see again. That explains her curiosity, even if it doesn’t excuse forgetting the way out.",
     "locale": "en-IN",
     "mode": "fiction",
     "line_id": "L1",
-    "subject": "Mira"
+    "subject": "Alice"
   },
   {
-    "id": "revision",
-    "text": "Dev reread the solution until every step looked familiar. With the book closed, he could not decide where to begin.",
-    "question": "What could Dev try before deciding he knows the solution?",
-    "check": "He could close the book and reconstruct the first step. Recognizing a step on the page and choosing it independently are different tests.",
+    "id": "tears",
+    "text": "Alice grows until her head touches the ceiling. She cries so much that a pool forms around her. Later, tiny again, she slips into the water. Only as she swims does she realise whose tears these are.",
+    "question": "The court blames Alice for her own trouble. Could she have predicted the danger?",
+    "check": "The pool was harmless at her earlier height. Her tears created it, but the unexpected change in scale turned it into a threat.",
     "locale": "en-IN",
-    "mode": "nonfiction",
-    "line_id": "L1"
+    "mode": "fiction",
+    "line_id": "L1",
+    "subject": "Alice"
   },
   {
-    "id": "queue",
-    "text": "The café introduced mobile ordering. The queue at the counter shrank, but customers still waited just as long for their drinks.",
-    "question": "What improved, and what stayed the same?",
-    "check": "Fewer people stood at the counter. The total wait for a drink did not fall. Measure time from ordering to pickup before claiming faster service.",
+    "id": "dodo",
+    "text": "To dry everyone off, the Dodo marks out a rough circle. The runners start and stop as they please. After half an hour everyone is dry. Asked who won, the Dodo decides that everyone must have a prize.",
+    "question": "The Dodo stands accused of running an unfair race. What was the race really for?",
+    "check": "A timed contest needs rules. This race was meant to dry the runners, and everyone succeeded. On that measure a shared prize makes sense.",
     "locale": "en-IN",
-    "mode": "nonfiction",
-    "line_id": "L1"
+    "mode": "fiction",
+    "line_id": "L1",
+    "subject": "Dodo"
   },
   {
-    "id": "rain",
-    "text": "बारिश के दिन पार्क खाली था। अगले दिन अखबार ने लिखा कि लोगों की अब पार्क में दिलचस्पी नहीं रही।",
-    "question": "अखबार के निष्कर्ष पर शक क्यों हो सकता है?",
-    "check": "लोग बारिश की वजह से घर में रहे होंगे। रुचि घटने का दावा करने से पहले साफ मौसम वाले दिनों की भी तुलना करें।",
+    "id": "toto",
+    "text": "The prairie has turned gray, and Aunt Em has forgotten how to laugh. Dorothy still laughs when Toto plays. As a cyclone approaches, the little dog hides under the bed. Dorothy goes after him while Aunt Em reaches the cellar.",
+    "question": "Was Dorothy foolish to spend precious seconds going after Toto?",
+    "check": "Toto keeps joy alive in a bleak home. Rescuing him puts Dorothy in danger, but leaving him would cost her a companion she depends on.",
+    "locale": "en-IN",
+    "mode": "fiction",
+    "line_id": "L1",
+    "subject": "Dorothy"
+  },
+  {
+    "id": "oz",
+    "text": "Dorothy’s house lands on the Wicked Witch of the East. The Munchkins thank Dorothy for freeing them. Dorothy protests that the house did it and that she never meant to hurt anyone.",
+    "question": "Should Dorothy take credit for freeing the Munchkins?",
+    "check": "The Munchkins can celebrate their freedom while Dorothy declines the praise. She neither steered the house nor chose where it landed.",
+    "locale": "en-IN",
+    "mode": "fiction",
+    "line_id": "L1",
+    "subject": "Dorothy"
+  },
+  {
+    "id": "scarecrow",
+    "text": "The Scarecrow tells Dorothy he has no brains. When she wonders how to get him off his pole, he suggests lifting him straight up. It works. He joins her journey, hoping the Wizard can give him a brain.",
+    "question": "The Scarecrow says he cannot think. Which part of his rescue challenges that claim?",
+    "check": "He diagnoses the problem and proposes a working solution. His own rescue shows practical reasoning, even though he believes he lacks it.",
+    "locale": "en-IN",
+    "mode": "fiction",
+    "line_id": "L1",
+    "subject": "Scarecrow"
+  },
+  {
+    "id": "alice-hi",
+    "text": "एलिस को खरगोश का बोलना अजीब नहीं लगा। लेकिन जब उसने अपनी जैकेट से घड़ी निकाली तो एलिस उसके पीछे बिल में कूद पड़ी। उसने लौटने का रास्ता नहीं सोचा।",
+    "question": "क्या एलिस ने जोखिम उठाकर गलती की? घड़ी देखकर उसका मन क्यों बदला?",
+    "check": "घड़ी और जैकेट ने उसकी जिज्ञासा जगाई। खोज का मौका अनोखा था, पर लौटने का रास्ता सोचना भी ज़रूरी था।",
     "locale": "hi-IN",
-    "mode": "nonfiction",
-    "line_id": "L1"
+    "mode": "fiction",
+    "line_id": "L1",
+    "subject": "एलिस"
+  },
+  {
+    "id": "tears-hi",
+    "text": "एलिस इतनी लंबी हो गई कि उसका सिर छत से टकराया। वह खूब रोई। छोटी होने पर वह अपने ही आँसुओं के तालाब में गिर गई।",
+    "question": "क्या एलिस को पहले से इस खतरे का अंदाज़ा हो सकता था?",
+    "check": "पहले पानी उसे उथला लगा होगा। कद अचानक घटने से वही आँसू खतरा बन गए।",
+    "locale": "hi-IN",
+    "mode": "fiction",
+    "line_id": "L1",
+    "subject": "एलिस"
+  },
+  {
+    "id": "dodo-hi",
+    "text": "सबको सुखाने के लिए डोडो ने दौड़ रखी। हर कोई अपनी मर्ज़ी से दौड़ा और रुका। जब सब सूख गए, डोडो ने सभी को विजेता घोषित किया।",
+    "question": "क्या सबको इनाम देना सही था?",
+    "check": "अगर मकसद शरीर सुखाना था, तो सब सफल हुए। रफ़्तार नापनी होती तो एक साथ शुरू करना ज़रूरी था।",
+    "locale": "hi-IN",
+    "mode": "fiction",
+    "line_id": "L1",
+    "subject": "डोडो"
+  },
+  {
+    "id": "toto-hi",
+    "text": "धूसर मैदान में आंटी एम हँसना भूल गई थीं। टोटो अब भी डोरोथी को हँसाता था। तूफ़ान आने पर वह बिस्तर के नीचे छिप गया। डोरोथी उसे लेने गई।",
+    "question": "क्या टोटो के लिए रुकना बेवकूफ़ी थी?",
+    "check": "रुकने में खतरा था, लेकिन टोटो उस सूने घर में डोरोथी का सबसे प्यारा साथी था।",
+    "locale": "hi-IN",
+    "mode": "fiction",
+    "line_id": "L1",
+    "subject": "डोरोथी"
+  },
+  {
+    "id": "oz-hi",
+    "text": "डोरोथी का घर पूरब की दुष्ट जादूगरनी पर गिरा। आज़ाद हुए लोगों ने उसे धन्यवाद दिया। डोरोथी का कहना था कि उसने जानबूझकर किसी को चोट नहीं पहुँचाई।",
+    "question": "क्या डोरोथी को इस जीत का श्रेय लेना चाहिए?",
+    "check": "लोगों की खुशी जायज़ है, पर घर कहाँ गिरेगा यह डोरोथी के हाथ में नहीं था।",
+    "locale": "hi-IN",
+    "mode": "fiction",
+    "line_id": "L1",
+    "subject": "डोरोथी"
+  },
+  {
+    "id": "scarecrow-hi",
+    "text": "बिजूका कहता है कि उसके पास दिमाग नहीं है। जब डोरोथी उसे खंभे से उतारने की सोचती है, वह खुद ही ऊपर उठाने का उपाय बताता है। उपाय काम कर जाता है।",
+    "question": "किस बात से लगता है कि बिजूका सोच सकता है?",
+    "check": "बिजूके ने खुद अपनी मुश्किल समझी और सही हल सुझाया। यह उसकी समझदारी का सबूत है।",
+    "locale": "hi-IN",
+    "mode": "fiction",
+    "line_id": "L1",
+    "subject": "बिजूका"
   }
 ]

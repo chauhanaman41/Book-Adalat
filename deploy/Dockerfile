@@ -22,7 +22,6 @@ COPY migrations ./migrations
 COPY src ./src
 COPY samples ./samples
 COPY eval ./eval
-COPY prompts ./prompts
 
 RUN uv sync --frozen --no-dev \
     && chown -R app:app /app

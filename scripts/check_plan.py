@@ -16,7 +16,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-for path in ["README.md", "AGENTS.md", "prompts/README.md", "docs/STATUS.md"]:
+for path in ["README.md", "docs/API.md", "docs/openapi.json"]:
     require(read(path).strip(), path)
 for link in re.findall(r"\]\(([^)]+)\)", read("README.md")):
     if link.startswith(("http://", "https://")):
@@ -34,8 +34,6 @@ for folder in [
     require((ROOT / "src/book_adalat" / folder).is_dir(), folder)
 for folder in ["unit", "integration", "contract", "e2e", "fixtures", "live"]:
     require((ROOT / "tests" / folder).is_dir(), folder)
-for i in range(7):
-    require(f"## B{i} " in read("docs/BUILD.md"), f"B{i}")
 for sample in [
     json.loads(read("samples/trial.json")),
     json.loads(read("docs/API.md").split("```json")[-1].split("```")[0]),
@@ -62,8 +60,8 @@ for card in cards:
     require(card["line_id"] == "L1" and len(card["text"]) >= 40, "starter evidence")
     require(card["mode"] != "fiction" or card["subject"] in card["text"], "fiction")
 for route in ("POST /cases/quick", "POST C/answer"):
-    require(route in read("docs/API.md") and route in read("docs/BUILD.md"), route)
+    require(route in read("docs/API.md"), route)
 for rubric in ("reflection_v1", "passage_v1"):
-    require(rubric in read("docs/API.md") and rubric in read("prompts/README.md"), rubric)
+    require(rubric in read("docs/API.md"), rubric)
 print("PASS: starter cards, routes and rubrics")
-print("PASS: handoff links, folders, milestones, citations, example score and 15 bands")
+print("PASS: handoff links, folders, citations, example score and 15 bands")

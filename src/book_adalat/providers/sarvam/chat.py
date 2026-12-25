@@ -56,7 +56,7 @@ def _extract_content_only(response: Any) -> tuple[str, UsageUnits]:
     if message is None:
         raise OutputContractError("Model returned no message.", fields=("message",))
     content = getattr(message, "content", None)
-    # Discard reasoning_content explicitly per docs/SARVAM.md.
+    # Discard reasoning_content explicitly.
     if not isinstance(content, str) or not content.strip():
         raise OutputContractError(
             "Model returned empty content (reasoning-only reply rejected).", fields=("content",)

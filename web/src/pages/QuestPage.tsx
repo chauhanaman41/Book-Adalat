@@ -54,7 +54,7 @@ const QUEST_STEPS: QuestStep[] = [
     winCmd: "git clone https://github.com/chauhanaman41/Book-Adalat.git\ncd Book-Adalat",
     macCmd: "git clone https://github.com/chauhanaman41/Book-Adalat.git\ncd Book-Adalat",
     cmdLabel: "Copy this command",
-    tip: "Prefer no Terminal yet? Click Code → Download ZIP on GitHub, then unzip it anywhere you like.",
+    tip: "Prefer no Terminal yet? Click Code → Download ZIP on GitHub, unzip it, then open a terminal inside the folder containing pyproject.toml.",
     art: <QuestGithubShot />,
   },
   {
@@ -81,8 +81,8 @@ const QUEST_STEPS: QuestStep[] = [
     story:
       "Now step inside the Book-Adalat folder and prepare your own quiet desk. This creates a clean local notebook where your reading rounds stay private to your computer.",
     action: "Paste these two lines inside the Book-Adalat folder to install everything safely:",
-    winCmd: "uv sync --frozen --python 3.12\nuv run alembic upgrade head",
-    macCmd: "uv sync --frozen --python 3.12\nuv run alembic upgrade head",
+    winCmd: "uv sync --frozen --python 3.12\nuv run --frozen alembic upgrade head",
+    macCmd: "uv sync --frozen --python 3.12\nuv run --frozen alembic upgrade head",
     cmdLabel: "Prepare your local desk",
     tip: "You should see your notebook upgrade cleanly without any red error lines.",
     art: <QuestInstallShot />,
@@ -95,7 +95,7 @@ const QUEST_STEPS: QuestStep[] = [
     story:
       "Practice works without a key. This opens your private .env and preserves existing settings. For free practice, leave the defaults unchanged.",
     action:
-      "Optional live mode: set SARVAM_API_KEY, PROVIDER_MODE=live and both DAILY_BUDGET_INR and SESSION_BUDGET_INR to positive limits you authorize. Save and close.",
+      "For live mode, paste your key after SARVAM_API_KEY= in .env. Set PROVIDER_MODE=live and enter positive rupee caps for DAILY_BUDGET_INR and SESSION_BUDGET_INR. Save, then start or restart the local server.",
     winCmd: "if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }\nnotepad .env",
     macCmd: "test -e .env || cp -n .env.example .env\nopen -e .env",
     linuxCmd: "test -e .env || cp -n .env.example .env\nnano .env",
@@ -127,7 +127,7 @@ const QUEST_STEPS: QuestStep[] = [
     story:
       "Well done, reader. Your private reading hall is ready to welcome articles, stories, book photos, voice thoughts, and personal notes in English and Hindi.",
     action:
-      "Head back to the main hall anytime, or step straight through the archway into your Local Reading Room to begin your first real session.",
+      "Wait for the server to start. Open http://127.0.0.1:8000/app on this computer. Check the mode, choose a book trial and lock the question. Listen or type your defence.",
     art: <QuestThresholdArt />,
   },
 ];
@@ -295,6 +295,7 @@ export function QuestPage({ onNavigate }: QuestPageProps) {
             </div>
           )}
 
+          {step.id==="scroll" && <p><a href="https://docs.sarvam.ai/api/getting-started/quickstart" target="_blank" rel="noopener noreferrer">Create your own key via Sarvam’s quickstart ↗</a> · Live use can spend your credits.</p>}
           {step.tip && <div className="quest-tip">{step.tip}</div>}
 
           {!isLast ? (
@@ -333,7 +334,7 @@ export function QuestPage({ onNavigate }: QuestPageProps) {
                     className="btn-pill btn-crimson"
                     onClick={() => onNavigate("/app")}
                   >
-                    Enter Reading Room →
+                    Try the free demo →
                   </button>
                   <a
                     className="btn-pill btn-dark"
@@ -341,7 +342,7 @@ export function QuestPage({ onNavigate }: QuestPageProps) {
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Open Localhost (127.0.0.1:8000) ↗
+                    Open local Sarvam court (127.0.0.1:8000) ↗
                   </a>
                 </>
               ) : (

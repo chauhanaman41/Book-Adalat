@@ -78,7 +78,7 @@ async function run() {
     await page.goto(origin+"/");
     await page.getByText(/Practice mode ready/).first().waitFor();
     await page.locator(".starter-card").last().evaluate(el=>el.click());
-    await page.getByText(cards.at(-1).question,{exact:true}).first().waitFor();
+    await page.getByText(cards[5].question,{exact:true}).first().waitFor();
     await page.getByRole("button",{name:/Answer by voice/}).click();
     await page.evaluate(()=>{
       window.stopped=0;

@@ -1655,7 +1655,7 @@ class TrialService:
             if not case_row.charge_json:
                 raise ConflictError("No charge is available to lock.", code="invalid_transition")
 
-            # NO synthesis on lock per docs/CREDIT_POLICY.md!
+            # NO synthesis on lock!
             case_row.phase = Phase.AWAITING_DEFENCE.value
             case_row.version += 1
 

@@ -37,7 +37,7 @@ def parse_inr_to_nano_inr(raw: str | Decimal | int) -> int:
 
 
 def billable_audio_seconds(duration_seconds: float) -> int:
-    """Round clip duration up to whole seconds, minimum 1 second per docs/COSTS.md."""
+    """Round clip duration up to whole seconds, minimum 1 second."""
     if duration_seconds <= 0:
         return 1
     return max(1, math.ceil(duration_seconds))
@@ -83,7 +83,7 @@ def default_rate_card(
     version: str = "2026-12-23",
     expires_at: datetime = datetime(2027, 1, 1, 0, 0, 0, tzinfo=UTC),
 ) -> RateCard:
-    """Published pay-as-you-go rates from docs/COSTS.md (1 INR = 1,000,000,000 nano-INR)."""
+    """Published pay-as-you-go rates (1 INR = 1,000,000,000 nano-INR)."""
     return RateCard(
         version=version,
         expires_at=expires_at,

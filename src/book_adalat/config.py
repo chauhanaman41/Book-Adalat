@@ -24,7 +24,6 @@ class Settings(BaseSettings):
     APP_ENV: Literal["local", "test", "production"] = "local"
     PROVIDER_MODE: Literal["fake", "live"] = "fake"
     SARVAM_API_KEY: str = ""
-    GEMINI_API_KEY: str = ""
     PUBLIC_ORIGIN: str = "http://127.0.0.1:8000"
     ALLOWED_ORIGINS: str = ""
     DATA_DIR: Path = Path("./data")

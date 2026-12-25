@@ -53,8 +53,8 @@ def test_explicit_starters(app_ctx):
         assert client.post(url, headers=headers, json={}).status_code == 409
     for body in (
         {"starter_id": "missing"},
-        {"starter_id": "rain", "court_locale": "en-IN"},
-        {"starter_id": "bus", "note": "x"},
+        {"starter_id": "alice-hi", "court_locale": "en-IN"},
+        {"starter_id": "alice", "note": "x"},
     ):
         assert client.post(url, headers=cmd_headers(csrf), json=body).status_code == 422
 

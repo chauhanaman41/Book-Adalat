@@ -10,19 +10,20 @@ import {
 } from "./components/Icons.tsx";
 import { GITHUB_URL, NavBar, type AppRoute } from "./components/NavBar.tsx";
 import { Workbench, type WorkbenchTab } from "./components/Workbench.tsx";
+import { localRoom, chapters, books } from "./books.ts";
 import { FALLBACK_STARTERS } from "./data/starters.ts";
 import { DocsPage } from "./pages/DocsPage.tsx";
 import { QuestPage } from "./pages/QuestPage.tsx";
 import { ReadingRoomPage } from "./pages/ReadingRoomPage.tsx";
 
 const HERO_PROSE_LEAD =
-  "A town made buses free on Fridays. Friday ridership doubled right away. ";
-const HERO_PROSE_PINNED = "The very same week, the main bridge closed to cars.";
+  "A rabbit runs past Alice, worrying aloud about the time. She barely notices the talking. ";
+const HERO_PROSE_PINNED = "Then it pulls a watch from its waistcoat.";
 
 const TOAST_ITEMS = [
-  { initial: "R", title: "Reader pinned line 2", sub: "The bridge closed the same week" },
-  { initial: "Q", title: "One fair question ready", sub: "Take your time before answering" },
-  { initial: "F", title: "Feedback waits for you", sub: "No quiz dumps, just honest notes" },
+  { initial: "R", title: "Exhibit A · The watch", sub: "The watch changed everything" },
+  { initial: "Q", title: "The Prosecutor calls Alice", sub: "Reckless or curious?" },
+  { initial: "F", title: "The Judge is listening", sub: "Your turn to defend her" },
 ];
 
 const MARQUEE_ITEMS = [
@@ -156,7 +157,7 @@ const SHELF_BOOKS = [
 const FAQS = [
   {
     q: "Do I need an account or signup to try it?",
-    a: "No. You can explore every free starter card immediately, and your saved notes stay private to your own browser session with zero public feed.",
+    a: "The hosted trials are free and need no sign-in. The local AI court requires your own Sarvam API account and credits.",
   },
   {
     q: "What if I don’t want to use my microphone?",
@@ -164,15 +165,15 @@ const FAQS = [
   },
   {
     q: "Can I use Hindi or Hinglish?",
-    a: "Yes. Bring passages or write answers in English, Hindi, or natural Hinglish, and request easy-to-read captions whenever you’d like.",
+    a: "Yes. Switch the demo between English and Hindi, or answer in Hinglish. Optional translated captions are available with Sarvam in the local app.",
   },
   {
     q: "Can I test a story or a personal thought?",
-    a: "Yes. Stories ask fair questions about characters using only the scene you pasted. Personal notes skip fact-checking and suggest a simple real-world test instead.",
+    a: "With the local app, stories ask fair questions about characters using only the scene you pasted. Personal notes skip fact-checking and suggest a simple real-world test instead.",
   },
   {
     q: "What happens to photos and voice recordings I upload?",
-    a: "Photos have camera details removed and are deleted right after their text is read. Voice recordings are cleared right after turning into text, and deleting a note erases everything right away.",
+    a: "The public demo has no file uploads. In local mode, requested AI features send your page, voice or answer to Sarvam. Use material you have permission to share.",
   },
   {
     q: "Will audio ever start playing on its own?",
@@ -223,22 +224,22 @@ function WalkthroughPreview({ step, onTryLive }: { step: number; onTryLive: () =
           <div style={{ display: "grid", gap: 14 }}>
             <div className="wb-topbar">
               <strong style={{ fontFamily: "var(--font-serif)", fontSize: 21, fontWeight: 500 }}>
-                Free Fridays
+                Alice’s Adventures in Wonderland
               </strong>
               <span className="wb-phase-pill neutral">Step 1 of 4</span>
             </div>
             <div className="evidence-list" style={{ maxHeight: "none" }}>
               <div className="evidence-line">
                 <span className="evidence-id">L1</span>
-                <span>A town made buses free on Fridays.</span>
+                <span>A rabbit runs past Alice, worrying aloud about the time.</span>
               </div>
               <div className="evidence-line">
                 <span className="evidence-id">L2</span>
-                <span>Friday ridership doubled the very first month.</span>
+                <span>She barely notices the talking.</span>
               </div>
               <div className="evidence-line pinned">
                 <span className="evidence-id">L3</span>
-                <span>The same week, the main bridge closed to cars.</span>
+                <span>Then it pulls a watch from its waistcoat.</span>
               </div>
             </div>
             <p style={{ margin: 0, fontSize: 13, color: "var(--ink-faint)" }}>
@@ -259,10 +260,10 @@ function WalkthroughPreview({ step, onTryLive }: { step: number; onTryLive: () =
               <div style={{ fontSize: 11, fontStyle: "normal", color: "var(--crimson)", marginBottom: 4 }}>
                 From line L1
               </div>
-              “A town made buses free on Fridays.”
+              “A rabbit runs past Alice, worrying aloud about the time.”
             </div>
             <div style={{ fontFamily: "var(--font-serif)", fontSize: 27, lineHeight: 1.28 }}>
-              What makes it hard to credit free fares for the whole increase?
+              Was Alice reckless to follow the rabbit underground?
             </div>
             <p style={{ margin: 0, fontSize: 13.5, color: "var(--ink-muted)" }}>
               Not quite the question you wanted? You can reword it or pick a different line before
@@ -290,8 +291,7 @@ function WalkthroughPreview({ step, onTryLive }: { step: number; onTryLive: () =
                 lineHeight: 1.55,
               }}
             >
-              “More people rode the bus, but the bridge also closed to cars that same week — so
-              free fares might not be the only reason.”
+              “Alice had never seen a rabbit with a watch. Of course she wanted to know more, even if she forgot to plan her way back.”
               <span className="cursor-blink" aria-hidden="true" />
             </div>
             <div className="wb-row">
@@ -329,18 +329,16 @@ function WalkthroughPreview({ step, onTryLive }: { step: number; onTryLive: () =
               </div>
             </div>
             <div style={{ fontSize: 14, color: "var(--ink)" }}>
-              <strong>What worked well:</strong> You noticed the bridge closure instead of assuming
-              free fares did everything on their own.
+              <strong>What worked well:</strong> You used the watch to explain Alice’s curiosity and acknowledged the danger.
             </div>
             <div className="quote-callout" style={{ fontSize: 14.5 }}>
-              <strong>Next idea:</strong> Compare Fridays again once the bridge reopens while fares
-              stay free.
+              <strong>Next idea:</strong> Read chapter II. Can Alice predict what her tears will do?
             </div>
           </div>
         )}
 
         <div style={{ fontSize: 12, color: "var(--ink-faint)", textAlign: "right" }}>
-          {step < 3 ? "Keep scrolling to see the next step ↓" : "Ready? Try the reading binder ↑"}
+          {step < 3 ? "Keep scrolling to see the next step ↓" : "Ready? Try how the court works ↑"}
         </div>
       </div>
     </div>
@@ -397,7 +395,7 @@ export default function App() {
     if (route === "/quest") document.title = "Setup Quest — Book Adalat";
     else if (route === "/app") document.title = "Reading Room — Book Adalat";
     else if (route === "/docs") document.title = "Docs — Book Adalat";
-    else document.title = "Book Adalat — Put one idea on trial";
+    else document.title = "Book Adalat — Put a book on trial";
   }, [route]);
 
   // Scroll-driven walkthrough on home page
@@ -423,6 +421,7 @@ export default function App() {
 
   // Connect quietly to backend when available; zero alarming errors when offline
   useEffect(() => {
+    if (!localRoom) return;
     api
       .bootstrap()
       .then((info) => {
@@ -442,7 +441,7 @@ export default function App() {
       .then((items) => {
         if (items.length > 0) {
           const titleMap = new Map(FALLBACK_STARTERS.map((s) => [s.id, s.title]));
-          setStarters(items.map((item) => ({ ...item, title: titleMap.get(item.id) })));
+          setStarters(items.filter(item=>item.locale==="en-IN").map((item) => ({ ...item, title: titleMap.get(item.id) })));
         }
       })
       .catch(() => {});
@@ -478,6 +477,7 @@ export default function App() {
   }, [route]);
 
   function openBinder(tab: WorkbenchTab = "passage") {
+    if (!backendConnected) { navigate("/app"); return; }
     setShowInteractive(true);
     setActiveTab(tab);
     window.setTimeout(() => {
@@ -574,31 +574,29 @@ export default function App() {
               <div className="container">
                 <div className="hero-grid">
                   <div>
-                    <div className="eyebrow">for curious readers</div>
+                    <div className="eyebrow">Book Adalat · A Sarvam AI courtroom</div>
                     <h1 className="display-serif hero-title">
-                      Put one idea
+                      Put a book
                       <br />
                       on <em>trial.</em>
                     </h1>
                     <p className="hero-sub">
-                      A calm reading space for English and Hindi passages, stories, and personal
-                      notes. Read one short piece, answer one fair question, and see exactly what
-                      holds up.
+                      The Prosecutor challenges a character. You defend them in English, Hindi or Hinglish. Hear the Judge’s verdict and turn the page.
                     </p>
                     <div className="hero-ctas">
                       <button
                         type="button"
                         className="btn-pill btn-dark"
-                        onClick={() => navigate("/quest")}
+                        onClick={() => navigate("/app")}
                       >
-                        Start reading →
+                        Try a book trial →
                       </button>
                       <button
                         type="button"
                         className="btn-pill btn-ghost"
-                        onClick={() => navigate("/app")}
+                        onClick={() => navigate("/quest")}
                       >
-                        Open Reading Room
+                        Set up Sarvam
                       </button>
                     </div>
                     <div className="hero-note-line">
@@ -612,15 +610,15 @@ export default function App() {
                           ? capabilities?.provider_mode === "live"
                             ? capabilities.paid_available ? "Live reading coach ready · Audio plays only when you tap Listen" : "Live feedback paused · Open the Reading Room for setup details"
                             : "Practice mode ready · Free starter cards need no signup"
-                          : "Browse free starter cards anytime · No signup needed"}
+                          : "Free browser demo · Use your own key locally for AI and voice"}
                       </span>
                     </div>
                   </div>
 
                   <div className="hero-stage">
                     <div className="hero-page">
-                      <div className="hero-page-meta">Card One · Example</div>
-                      <h2 className="hero-page-title">Free Fridays</h2>
+                      <div className="hero-page-meta">Lewis Carroll · Chapter I</div>
+                      <h2 className="hero-page-title">Down the Rabbit-Hole</h2>
                       <p className="hero-prose">
                         <span className="drop-cap">{firstChar}</span>
                         {restLead}
@@ -630,7 +628,7 @@ export default function App() {
                     </div>
 
                     <div className="margin-note" aria-hidden="true">
-                      <span>wait — the bridge closed too?</span>
+                      <span>a rabbit with a watch?</span>
                       <MarginArrow />
                     </div>
 
@@ -679,11 +677,10 @@ export default function App() {
                 <div className="section-header center">
                   <div className="eyebrow centered">the reading binder</div>
                   <h2 className="display-serif section-title">
-                    From one passage to a <em>sharper answer.</em>
+                    From a page to a <em>verdict.</em>
                   </h2>
                   <p className="section-sub">
-                    Everything you need to examine an idea lives in one quiet place. Keep scrolling
-                    to watch a single reading unfold — or switch to your own binder anytime.
+                    Try the free trial now. In local mode, Sarvam Vision reads a page photo, Bulbul voices the court, Saaras transcribes your defence and Sarvam 105B weighs the evidence.
                   </p>
                 </div>
 
@@ -696,9 +693,9 @@ export default function App() {
                   <button
                     type="button"
                     className="btn-pill btn-ghost btn-sm"
-                    onClick={() => setShowInteractive((v) => !v)}
+                    onClick={() => backendConnected ? setShowInteractive((v) => !v) : navigate("/app")}
                   >
-                    {showInteractive ? "View scroll walkthrough" : "Open interactive binder →"}
+                    {showInteractive ? "View scroll walkthrough" : backendConnected ? "Open interactive binder →" : "Open starter card →"}
                   </button>
                 </div>
 
@@ -838,11 +835,10 @@ export default function App() {
                 <div className="section-header center">
                   <div className="eyebrow centered">free starter cards</div>
                   <h2 className="display-serif section-title">
-                    Starter cards for <em>blank-page days.</em>
+                    Two books. <em>Six trials.</em>
                   </h2>
                   <p className="section-sub">
-                    No account needed. Pick a short passage, think through the question, and test
-                    your reasoning.
+                    Pick a chapter from Alice’s Adventures in Wonderland or The Wonderful Wizard of Oz. Each retelling links to the original book.
                   </p>
                 </div>
 
@@ -851,11 +847,11 @@ export default function App() {
                     <button
                       key={card.id}
                       type="button"
-                      className="starter-card"
+                      className="starter-card" title={books[chapters[idx]?.book]?.title}
                       onClick={() => void launchStarterCard(card)}
                     >
                       <div>
-                        <div className="starter-meta">NO. {idx + 1}</div>
+                        <div className="starter-meta">{chapters[idx]?.book === 0 ? 'Alice' : 'Oz'} · Ch. {chapters[idx]?.index + 1}</div>
                         <h3 className="starter-title">{card.title || `Card ${idx + 1}`}</h3>
                       </div>
                       <p className="starter-excerpt">{card.text}</p>
@@ -920,7 +916,7 @@ export default function App() {
                 <h2 className="footer-headline">
                   Your next reading starts <em>tonight.</em>
                 </h2>
-                <p className="footer-sub">
+                {backendConnected ? <><p className="footer-sub">
                   Jot down one idea or claim you want to examine honestly. It stays private to you.
                 </p>
                 <form className="footer-form" onSubmit={(e) => void launchFooterNote(e)}>
@@ -938,6 +934,7 @@ export default function App() {
                 {footerNotice && (
                   <p style={{ color: "#f2c4c7", fontSize: 13, marginTop: 14 }}>{footerNotice}</p>
                 )}
+                </> : <button type="button" className="btn-pill btn-ivory" onClick={()=>navigate("/app")}>Resume your book →</button>}
               </div>
 
               <div className="footer-columns">
@@ -947,7 +944,7 @@ export default function App() {
                     <span>Book Adalat</span>
                   </div>
                   <p style={{ color: "rgba(246,242,234,0.62)", margin: 0, maxWidth: 260 }}>
-                    A calm reading space where one idea meets one fair question.
+                    A courtroom for readers. One chapter, one defence, one reason to keep reading.
                   </p>
                 </div>
                 <div className="footer-col">

@@ -65,7 +65,7 @@ export function NavBar({ route, onNavigate }: NavBarProps) {
               onNavigate("/", "starters");
             }}
           >
-            Free Cards
+            Books
           </a>
           <a
             href="/#workbench"
@@ -115,7 +115,7 @@ export function NavBar({ route, onNavigate }: NavBarProps) {
                     onNavigate("/app");
                   }}
                 >
-                  <strong>Local Reading Room</strong>
+                  <strong>Reading Room</strong>
                   <span>Open your full quiet binder</span>
                 </button>
                 <button
@@ -156,9 +156,9 @@ export function NavBar({ route, onNavigate }: NavBarProps) {
           <button
             type="button"
             className="btn-pill btn-dark btn-sm"
-            onClick={() => onNavigate(route === "/quest" ? "/app" : "/quest")}
+            onClick={() => onNavigate(route === "/app" ? "/quest" : "/app")}
           >
-            {route === "/quest" ? "Open Reading Room →" : "Start reading →"}
+            {route === "/app" ? "Set up Sarvam →" : "Start reading →"}
           </button>
         </div>
       </div>

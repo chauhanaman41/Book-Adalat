@@ -1,51 +1,50 @@
 # Book Adalat
 
-Put one idea on trial. Start with a short passage we supply, a thought you remember, or a page from your book. Answer one challenge in your own words. Leave with one thing to try next.
+**Would you follow a rabbit with a pocket watch?** The Prosecutor calls Alice reckless. You have one paragraph to defend her. Find a detail, make your case in English, Hindi or Hinglish, then turn the page to see what she does next.
 
-**Try it now** with Python from this folder. No account, microphone, API key or book required.
+[Try the free courtroom](https://book-adalat.chauhanaman41.workers.dev/app) · [Watch the short walkthrough](docs/images/trial.mp4) · [Set up Sarvam AI](https://book-adalat.chauhanaman41.workers.dev/quest) · [Reader’s guide](https://book-adalat.chauhanaman41.workers.dev/docs)
 
-```powershell
-python scripts/practice.py
-python scripts/practice.py --language hi
-```
+![Book Adalat home with a page from the first case](docs/images/home.png)
 
-The offline exercise offers a worked answer for self-review. For the full Reading Room, install uv and Node 22+ (including npm), plus FFmpeg for recordings. From the project root run:
+## A chapter at a time
+
+Start with [Alice’s Adventures in Wonderland](https://www.gutenberg.org/ebooks/11) by Lewis Carroll or [The Wonderful Wizard of Oz](https://www.gutenberg.org/ebooks/55) by L. Frank Baum. Each has three trials, short quotations from Project Gutenberg, original English and Hindi retellings, and links to full chapters. Bookmarks stay in your browser.
+
+![The Clerk reads the scene and the Prosecutor asks a question beside the defence box](docs/images/court.png)
+
+**Free browser demo** · No account or key. Listen with available browser voices, request a clue, type a defence and compare it with a prepared argument. There is no AI grading here. Your answer stays on the page.
+
+**Local Sarvam court** · Bring your own passage or photograph. Sarvam Vision reads the page, 105B Conversations prepares a challenge, Bulbul voices the court on demand and Saaras transcribes your spoken answer. Review the words before submitting. The 105B Judge assesses relevance, evidence and reasoning against the passage. You can type throughout.
+
+![A guided self-check links the reader to the next chapter](docs/images/defence.png)
+
+## Run the full Reading Room
+
+Follow the [illustrated setup guide](https://book-adalat.chauhanaman41.workers.dev/quest) or install uv, Node.js 22+ with npm, and FFmpeg with ffprobe. From the repository root run
 
 ```sh
-uv run --frozen --python 3.12 python scripts/start_local.py
+uv sync --frozen --python 3.12
+uv run --frozen python scripts/start_local.py
 ```
 
-Open [the local Reading Room](http://127.0.0.1:8000/app). The launcher preserves an existing .env, checks local settings without provider requests, migrates SQLite and builds the frontend. Use --check for diagnostics alone or --skip-build to reuse web/dist.
+The launcher creates a missing `.env` from [.env.example](.env.example), installs the locked web dependencies, builds the site and migrates SQLite. Open [your local court](http://127.0.0.1:8000/app). A fresh install uses simulated practice. Leave the terminal running and use Ctrl+C to stop it.
 
-New installations use simulated practice. Live use requires explicit PROVIDER_MODE=live, SARVAM_API_KEY and positive DAILY_BUDGET_INR and SESSION_BUDGET_INR. Restart after changes. Hindi voice defaults use [Sarvam’s documented personas](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/best-practices). Verify locale-specific voices before enabling playback and review the price table before changing its expiry. Never commit .env.
+### Enable live feedback on your computer
 
-The original [brief](Book%20Adalat%20project%20brief%20and%20build%20plan.md) is preserved. Run `python scripts/check_plan.py` to check the handoff.
+1. Create a key via [Sarvam’s quickstart](https://docs.sarvam.ai/api/getting-started/quickstart). Keep it in the local root `.env` only. Never enter it into the hosted site or commit it.
+2. Set `SARVAM_API_KEY`, `PROVIDER_MODE=live` and positive rupee amounts for both `DAILY_BUDGET_INR` and `SESSION_BUDGET_INR`. Live features send relevant content to Sarvam and may spend credits. Use material you have permission to share.
+3. Run `uv run --frozen python scripts/start_local.py --check` to inspect configuration without calling Sarvam. Restart the launcher. Check the mode in the Reading Room, choose a scene, lock the charge and tap Listen or type your defence.
+4. If spending is paused, check both budgets and the pricing expiry. Verify current rates before updating an expired rate card. For free local practice set `PROVIDER_MODE=fake` and restart.
 
-## Start here
+## Verify offline
 
-For the current state see the [delivery log](docs/STATUS.md). The original brief records the initial idea. The current plan allows immediate appeals, optional playback and text-only use. The remaining sections describe intended behavior.
+```sh
+uv run --frozen python scripts/check_plan.py
+uv run --frozen pytest -m "not live"
+```
 
-When implementation is requested, follow [AGENTS.md](AGENTS.md) and [the backlog](docs/BUILD.md) for scope and order. The HTTP contract defines public behavior, architecture defines persistence, credit policy controls every paid dispatch, and quality gates govern release. Provider documentation controls wire details. Examples, projected spending and hackathon dates do not authorize live calls or publication.
+After building the web app, with Playwright and Chromium installed, run `node web/tests/public-demo.cjs` and `node web/tests/reading-room.cjs`. The first verifies the hosted experience without a backend. The second starts a temporary loopback server with a fake provider.
 
-| Question | Reference |
-|---|---|
-| How much could a trial cost? | [Projected costs](docs/COSTS.md) and [credit controls](docs/CREDIT_POLICY.md) |
-| How does a casual session work? | [Product flow](docs/PRODUCT.md) and [starter passages](samples/quick.json) |
-| What owns each operation and what survives restarts? | [Architecture and storage](docs/ARCHITECTURE.md) |
-| What will a future client call? | [HTTP contract](docs/API.md) |
-| Which Sarvam products, parameters and fallbacks? | [Integration guide](docs/SARVAM.md) |
-| How does the court assess the reader? | [Role instructions](prompts/README.md) and [sample](samples/trial.json) |
-| What has to pass? | [Test and evaluation plan](docs/QUALITY.md) |
-| How do we deploy, protect data and demo? | [Runbook](docs/OPERATIONS.md) |
+[API guide](docs/API.md) · [OpenAPI schema](docs/openapi.json) · [Project home](https://book-adalat.chauhanaman41.workers.dev/)
 
-## Build
-
-One service coordinates Clerk, Prosecutor and Judge. Readers can amend evidence and charges. A local MCP interface is optional after the voice loop passes.
-
-## Think
-
-On request, Prism supplies a provisional reaction. Only the Judge grades the defence. Stored misses guide later questions. No training occurs.
-
-## Act
-
-Readers can revisit the same material anytime or opt into three suggested review dates. Any reader experiment is exploratory. Report measured results separately from plans and label simulations.
+Cloudflare serves only the built static site in `web/dist`. The Python service, personal key and database stay on the reader’s machine.

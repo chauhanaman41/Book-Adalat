@@ -1246,7 +1246,7 @@ def _run_judge(
             has_open_child=False,
         )
 
-        # No automatic TTS synthesis on verdict commit per docs/CREDIT_POLICY.md!
+        # No automatic TTS synthesis on verdict commit!
         case_row.phase = Phase.DECIDED.value
         case_row.version += 1
         case_row.error_code = None

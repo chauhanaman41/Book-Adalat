@@ -22,3 +22,18 @@ recordings/
 web/node_modules/
 web/dist/
 *.pdf
+*.tsbuildinfo
+
+# Local planning materials
+/AGENTS.md
+/Book Adalat project brief and build plan.md
+/docs/STATUS.md
+/docs/BUILD.md
+/docs/PRODUCT.md
+/docs/OPERATIONS.md
+/docs/QUALITY.md
+/docs/ARCHITECTURE.md
+/docs/COSTS.md
+/docs/CREDIT_POLICY.md
+/docs/SARVAM.md
+/prompts/README.md

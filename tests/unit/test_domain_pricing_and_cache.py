@@ -23,7 +23,7 @@ from book_adalat.domain.pricing import (
 
 def test_pricing_worked_examples_exact_nano_inr() -> None:
     rc = default_rate_card()
-    # Worked check from docs/QUALITY.md:
+    # Worked check:
     # 1,000 total input (200 cached => 800 uncached) + 300 completion (100 thinking subset)
     # = 800*10/1e6 + 200*0.25/1e6 + 300*25/1e6 = 0.008 + 0.00005 + 0.0075 = ₹0.01555 = 15,550,000 nano-INR
     units = UsageUnits(

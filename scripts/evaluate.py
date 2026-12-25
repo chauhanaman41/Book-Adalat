@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
         defences.extend(
             json.loads((repo_root / "eval" / "extended.json").read_text(encoding="utf-8"))
         )
-    cards = {card.id: card for card in load_starter_cards()}
+    cards = {card.id: card for card in load_starter_cards(str(repo_root / "eval"))}
     baseline = load_sample_fixture()
 
     settings = load_settings()
