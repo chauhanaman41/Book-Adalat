@@ -1,199 +1,436 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Capabilities, type CaseSnapshot, type StarterPreview } from "./api.ts";
-import { LogoMark, MarginArrow, PendantLampSvg, TeacupSvg } from "./components/Icons.tsx";
+import {
+  CrescentMoonSvg,
+  InkwellSvg,
+  LogoMark,
+  MarginArrow,
+  PendantLampSvg,
+  TeacupSvg,
+} from "./components/Icons.tsx";
 import { Workbench, type WorkbenchTab } from "./components/Workbench.tsx";
+import { FALLBACK_STARTERS } from "./data/starters.ts";
 
 const HERO_PROSE_LEAD =
-  "The study reported that walkers recalled more words after twenty quiet minutes outdoors. ";
-const HERO_PROSE_PINNED = "Only six volunteers took part, and no control group was used.";
+  "A town made buses free on Fridays. Friday ridership doubled right away. ";
+const HERO_PROSE_PINNED = "The very same week, the main bridge closed to cars.";
 
 const TOAST_ITEMS = [
-  "Clerk · Line L2 pinned as counterevidence",
-  "Prosecutor · One fair question prepared",
-  "Judge · Verdict waits for your defence",
+  { initial: "R", title: "Reader pinned line 2", sub: "The bridge closed the same week" },
+  { initial: "Q", title: "One fair question ready", sub: "Take your time before answering" },
+  { initial: "F", title: "Feedback waits for you", sub: "No quiz dumps, just honest notes" },
 ];
 
 const MARQUEE_ITEMS = [
   "nonfiction",
   "essays",
   "fiction",
-  "podcasts",
-  "conversations",
-  "Hindi & English",
+  "book clubs",
+  "study notes",
+  "English & हिन्दी",
   "Hinglish",
 ];
 
 const STUDIO_STEPS = [
   {
     num: "01",
-    title: "Bring one page or note",
-    desc: "Open a free starter card, jot a personal thought, paste text, or upload a photo with explicit OCR consent.",
+    title: "Read one quiet page.",
+    desc: "Bring a short article, a story excerpt, a book photo, or one personal thought. We tidy the sentences so nothing distracts you.",
     tab: "passage" as WorkbenchTab,
   },
   {
     num: "02",
-    title: "Examine the charge",
-    desc: "One fair question anchored to a verbatim quote. Amend the line or wording before locking.",
-    tab: "charge" as WorkbenchTab,
+    title: "Face one fair question.",
+    desc: "No long quizzes. Just one thoughtful question tied to a specific line — and you can edit it before you answer.",
+    tab: "question" as WorkbenchTab,
   },
   {
     num: "03",
-    title: "Offer your defence",
-    desc: "Speak for under 29 seconds with Saaras v4 review, or type directly at zero transcription cost.",
-    tab: "defence" as WorkbenchTab,
+    title: "Answer in your own voice.",
+    desc: "Speak naturally for under 30 seconds or type quietly in English, Hindi, or Hinglish. Review your words before submitting.",
+    tab: "answer" as WorkbenchTab,
   },
   {
     num: "04",
-    title: "Read the rubric verdict",
-    desc: "Transparent passage_v1 or reflection_v1 scoring, missed quote, optional audio playback, and 1/3/7-day appeals.",
-    tab: "verdict" as WorkbenchTab,
+    title: "See what you missed.",
+    desc: "Get calm, clear feedback out of 10 with the exact sentence to double-check and a simple idea to try next time.",
+    tab: "feedback" as WorkbenchTab,
   },
 ];
 
 const SHELF_BOOKS = [
   {
-    id: "clerk",
+    id: "reader",
     vol: "VOLUME I",
-    title: "Clerk",
-    spine: "Clerk",
+    roman: "I",
+    title: "Clean Reading",
+    spine: "Clean Reading",
     color: "#7D202A",
-    height: 230,
-    desc: "Deterministically strips markup, normalizes Unicode NFC, and numbers every sentence L1…Ln across English and Hindi dandas before any model sees the page.",
-    tag: "Zero provider cost",
+    height: 232,
+    desc: "Messy pasted text, extra headings, and stray symbols are tidied into numbered lines across English and Hindi before any question is written.",
+    tag: "Calm layout",
   },
   {
-    id: "prosecutor",
+    id: "questioner",
     vol: "VOLUME II",
-    title: "Prosecutor",
-    spine: "Prosecutor",
+    roman: "II",
+    title: "One Fair Question",
+    spine: "One Question",
     color: "#2F4F3E",
     height: 256,
-    desc: "Powered by sarvam-105b-conversations to pose exactly one grounded question from your evidence or private reflection note — never a quiz dump.",
-    tag: "Scoped question cache",
+    desc: "Instead of overwhelming you with twenty flashcards, you get one thoughtful question grounded right in what you read or wrote.",
+    tag: "No trick questions",
   },
   {
-    id: "judge",
+    id: "feedback",
     vol: "VOLUME III",
-    title: "Judge",
-    spine: "Judge",
+    roman: "III",
+    title: "Clear Feedback",
+    spine: "Feedback",
     color: "#2D5858",
     height: 242,
-    desc: "Scores relevance, evidence (or specificity for reflections), and reasoning strictly out of 10 with server-computed totals and verbatim missed quotes.",
-    tag: "Strict JSON contract",
+    desc: "See what you got right, which detail slipped past, and a simple next step — never a vague score with no explanation.",
+    tag: "Plain-English notes",
   },
   {
     id: "voice",
     vol: "VOLUME IV",
-    title: "Voice Loop",
-    spine: "Voice Loop",
+    roman: "IV",
+    title: "Voice & Listening",
+    spine: "Voice Notes",
     color: "#283850",
-    height: 266,
-    desc: "Hold-to-talk clips under 29 seconds are inspected with ffprobe, normalized to 16 kHz mono WAV, and reviewed before grading. Playback is strictly on demand.",
-    tag: "Saaras v4 & Bulbul v4",
+    height: 264,
+    desc: "Answer aloud in under 30 seconds, edit any misheard words before grading, and tap Listen only when you want to hear audio.",
+    tag: "Speak or type",
   },
   {
-    id: "prism",
+    id: "topic",
     vol: "VOLUME V",
-    title: "Prism",
-    spine: "Prism",
+    roman: "V",
+    title: "Topic Check",
+    spine: "Topic Check",
     color: "#9A4638",
-    height: 222,
-    desc: "An optional relevance check using sarvam-prism. It stays off by default and requires both operator enablement and explicit per-request consent.",
-    tag: "Never delays Judge",
+    height: 224,
+    desc: "Want a quick hint on whether your answer stayed on topic? Turn it on when you want it — otherwise it stays out of the way.",
+    tag: "Always optional",
   },
   {
-    id: "appeals",
+    id: "revisit",
     vol: "VOLUME VI",
-    title: "Appeals",
-    spine: "Appeals",
+    roman: "VI",
+    title: "Second Look",
+    spine: "Second Look",
     color: "#8B6D3F",
     height: 250,
-    desc: "Revisit the same idea up to 3 rounds later (1, 3, and 7 days from the first verdict). Each round tracks its own due instant and excludes repeated questions.",
-    tag: "Isolated demo clock",
+    desc: "Revisit the same idea a day, three days, and a week later with a fresh question so good ideas actually stick.",
+    tag: "Gentle reminders",
   },
   {
-    id: "captions",
+    id: "languages",
     vol: "VOLUME VII",
-    title: "Captions",
-    spine: "Captions",
+    roman: "VII",
+    title: "Indian Languages",
+    spine: "Languages",
     color: "#3A332E",
     height: 236,
-    desc: "Optional Mayura translation and Devanagari-to-Roman transliteration on locked charges or final verdicts. Same-locale native requests cost zero credits.",
-    tag: "Display copy only",
+    desc: "Read and reply comfortably in English, Hindi, or mixed Hinglish — and switch feedback captions whenever you like.",
+    tag: "English · हिन्दी · Hinglish",
   },
   {
     id: "privacy",
     vol: "VOLUME VIII",
-    title: "Privacy",
+    roman: "VIII",
+    title: "Private by Default",
     spine: "Privacy",
     color: "#52444D",
-    height: 260,
-    desc: "Anonymous HttpOnly sessions, CSRF tokens, EXIF stripping, UUID-only private files, immediate upload erasure, and one-click series deletion.",
-    tag: "Revoked-ID replay",
+    height: 258,
+    desc: "No public profile and no social feed. Camera details are stripped from photos, uploads are erased after reading, and you can delete any note anytime.",
+    tag: "Your words stay yours",
   },
 ];
 
 const FAQS = [
   {
-    q: "How are Sarvam API credits protected?",
-    a: "Every server boots with zero-spend defaults (DAILY_BUDGET_INR=0 and SESSION_BUDGET_INR=0). Free starter cards work completely offline with zero provider calls. Speech synthesis, Prism checks, OCR, and captions only run after explicit consent, and atomic integer nano-INR reservations fail closed before calling any paid API.",
+    q: "Do I need an account or signup to try it?",
+    a: "No. You can explore every free starter card immediately, and your saved notes stay private to your own browser session with zero public feed.",
   },
   {
-    q: "What happens if I don't have a microphone or API key yet?",
-    a: "You can run the full courtroom loop locally with typed defences and deterministic offline practice providers. When live Sarvam credentials and positive budgets are added to the backend .env, the exact same interface routes to real Sarvam models — never silently switching a live run to fake output.",
+    q: "What if I don’t want to use my microphone?",
+    a: "You never have to speak. Every single question can be answered by typing quietly — voice recording is completely optional.",
   },
   {
-    q: "Does Book Adalat grade Hindi and Hinglish passages?",
-    a: "Yes. The Clerk splits both English punctuation and Hindi dandas (। ॥), Prosecutor and Judge support en-IN and hi-IN court locales, Saaras v4 runs in codemix mode for Hinglish voice defences, and optional captions can translate or romanize on demand.",
+    q: "Can I use Hindi or Hinglish?",
+    a: "Yes. Bring passages or write answers in English, Hindi, or natural Hinglish, and request easy-to-read captions whenever you’d like.",
   },
   {
-    q: "Can I use fiction or personal notes without factual claims?",
-    a: "Yes. Fiction cases require a character or subject name and ground questions strictly in the excerpt. Personal notes use reflection_v1, scoring specificity and proposing a practical next experiment instead of inventing factual evidence.",
+    q: "Can I test a story or a personal thought?",
+    a: "Yes. Stories ask fair questions about characters using only the scene you pasted. Personal notes skip fact-checking and suggest a simple real-world test instead.",
   },
   {
-    q: "Are my uploaded photos and voice recordings stored permanently?",
-    a: "No. Images are re-encoded with EXIF metadata stripped and deleted right after OCR handoff. Audio defences are normalized to mono WAV and deleted after transcription. Generated playback audio expires after 24 hours, and deleting a series wipes every round, blob, and private cache entry immediately.",
+    q: "What happens to photos and voice recordings I upload?",
+    a: "Photos have camera details removed and are deleted right after their text is read. Voice recordings are cleared right after turning into text, and deleting a note erases everything right away.",
   },
   {
-    q: "Is Gemini enabled anywhere in this build?",
-    a: "No. Per the project credit policy, Gemini remains disabled and unrouted — there is no double-routing, shadow calling, or silent fallback between providers.",
+    q: "Will audio ever start playing on its own?",
+    a: "Never. Audio is only prepared and played when you deliberately click Listen.",
   },
 ];
+
+function WalkthroughPreview({ step, onTryLive }: { step: number; onTryLive: () => void }) {
+  return (
+    <div className="preview-card" aria-live="polite">
+      <aside className="wb-sidebar">
+        <div>
+          <div className="wb-binder-label">Inside a Reading</div>
+          <nav className="wb-nav" aria-label="Walkthrough preview">
+            {["PASSAGE", "QUESTION", "ANSWER", "FEEDBACK"].map((label, idx) => (
+              <div
+                key={label}
+                className={`wb-tab ${step === idx ? "active" : ""}`}
+                style={{ cursor: "default" }}
+              >
+                <span>{label}</span>
+                {step > idx && <span className="wb-tab-badge">✓</span>}
+              </div>
+            ))}
+          </nav>
+        </div>
+        <div className="wb-side-foot">
+          <button
+            type="button"
+            className="btn-pill btn-dark btn-sm"
+            style={{ width: "100%" }}
+            onClick={onTryLive}
+          >
+            Try it yourself →
+          </button>
+        </div>
+      </aside>
+
+      <div className="preview-body" key={step}>
+        {step === 0 && (
+          <div style={{ display: "grid", gap: 14 }}>
+            <div className="wb-topbar">
+              <strong style={{ fontFamily: "var(--font-serif)", fontSize: 21, fontWeight: 500 }}>
+                Free Fridays
+              </strong>
+              <span className="wb-phase-pill neutral">Step 1 of 4</span>
+            </div>
+            <div className="evidence-list" style={{ maxHeight: "none" }}>
+              <div className="evidence-line">
+                <span className="evidence-id">L1</span>
+                <span>A town made buses free on Fridays.</span>
+              </div>
+              <div className="evidence-line">
+                <span className="evidence-id">L2</span>
+                <span>Friday ridership doubled the very first month.</span>
+              </div>
+              <div className="evidence-line pinned">
+                <span className="evidence-id">L3</span>
+                <span>The same week, the main bridge closed to cars.</span>
+              </div>
+            </div>
+            <p style={{ margin: 0, fontSize: 13, color: "var(--ink-faint)" }}>
+              Every sentence gets a quiet number so feedback can point straight to the exact line.
+            </p>
+          </div>
+        )}
+
+        {step === 1 && (
+          <div style={{ display: "grid", gap: 16 }}>
+            <div className="wb-topbar">
+              <strong style={{ fontFamily: "var(--font-serif)", fontSize: 21, fontWeight: 500 }}>
+                One fair question
+              </strong>
+              <span className="wb-phase-pill">Step 2 of 4</span>
+            </div>
+            <div className="quote-callout">
+              <div style={{ fontSize: 11, fontStyle: "normal", color: "var(--crimson)", marginBottom: 4 }}>
+                From line L1
+              </div>
+              “A town made buses free on Fridays.”
+            </div>
+            <div style={{ fontFamily: "var(--font-serif)", fontSize: 27, lineHeight: 1.28 }}>
+              What makes it hard to credit free fares for the whole increase?
+            </div>
+            <p style={{ margin: 0, fontSize: 13.5, color: "var(--ink-muted)" }}>
+              Not quite the question you wanted? You can reword it or pick a different line before
+              answering.
+            </p>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div style={{ display: "grid", gap: 16 }}>
+            <div className="wb-topbar">
+              <strong style={{ fontFamily: "var(--font-serif)", fontSize: 21, fontWeight: 500 }}>
+                Your answer
+              </strong>
+              <span className="wb-phase-pill">Step 3 of 4</span>
+            </div>
+            <div
+              style={{
+                border: "1px solid var(--hairline-strong)",
+                borderRadius: 14,
+                padding: 18,
+                background: "#fff",
+                fontFamily: "var(--font-serif)",
+                fontSize: 19,
+                lineHeight: 1.55,
+              }}
+            >
+              “More people rode the bus, but the bridge also closed to cars that same week — so
+              free fares might not be the only reason.”
+              <span className="cursor-blink" aria-hidden="true" />
+            </div>
+            <div className="wb-row">
+              <span className="wb-phase-pill neutral">Speak under 30s</span>
+              <span className="wb-phase-pill neutral">Or type quietly</span>
+              <span className="wb-phase-pill neutral">English · हिन्दी · Hinglish</span>
+            </div>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div style={{ display: "grid", gap: 14 }}>
+            <div className="wb-topbar">
+              <strong style={{ fontFamily: "var(--font-serif)", fontSize: 21, fontWeight: 500 }}>
+                Example feedback
+              </strong>
+              <span className="wb-phase-pill neutral">Step 4 of 4 · illustration</span>
+            </div>
+            <div className="verdict-grid">
+              <div className="score-tile">
+                <span>Focus</span>
+                <strong>4/4</strong>
+              </div>
+              <div className="score-tile">
+                <span>Details</span>
+                <strong>3/3</strong>
+              </div>
+              <div className="score-tile">
+                <span>Reasoning</span>
+                <strong>2/3</strong>
+              </div>
+              <div className="score-tile total">
+                <span>Total</span>
+                <strong>9/10</strong>
+              </div>
+            </div>
+            <div style={{ fontSize: 14, color: "var(--ink)" }}>
+              <strong>What worked well:</strong> You noticed the bridge closure instead of assuming
+              free fares did everything on their own.
+            </div>
+            <div className="quote-callout" style={{ fontSize: 14.5 }}>
+              <strong>Next idea:</strong> Compare Fridays again once the bridge reopens while fares
+              stay free.
+            </div>
+          </div>
+        )}
+
+        <div style={{ fontSize: 12, color: "var(--ink-faint)", textAlign: "right" }}>
+          {step < 3 ? "Keep scrolling to see the next step ↓" : "Ready? Open the interactive binder above ↑"}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function App() {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
-  const [starters, setStarters] = useState<StarterPreview[]>([]);
+  const [backendConnected, setBackendConnected] = useState(false);
+  const [starters, setStarters] = useState<StarterPreview[]>(FALLBACK_STARTERS);
   const [activeCase, setActiveCase] = useState<CaseSnapshot | null>(null);
+  const [previewStarter, setPreviewStarter] = useState<StarterPreview | null>(null);
   const [activeTab, setActiveTab] = useState<WorkbenchTab>("passage");
+  const [showInteractive, setShowInteractive] = useState(false);
+
   const [activeStep, setActiveStep] = useState(0);
+  const stepRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [selectedShelf, setSelectedShelf] = useState(0);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [footerNote, setFooterNote] = useState("");
-  const [footerErr, setFooterErr] = useState<string | null>(null);
+  const [footerNotice, setFooterNotice] = useState<string | null>(null);
   const [typedLen, setTypedLen] = useState(0);
   const [toastIdx, setToastIdx] = useState(0);
 
-  // Scroll hairline.
+  // Navbar hairline & close dropdown on scroll.
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 18);
+    const onScroll = () => {
+      setScrolled(window.scrollY > 18);
+      if (menuOpen) setMenuOpen(false);
+    };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [menuOpen]);
 
-  // Bootstrap anonymous session + safe public starter previews.
+  // Close dropdown on outside click or Escape.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onClick = (ev: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(ev.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  // Scroll-driven walkthrough: advances 01 -> 02 -> 03 -> 04 smoothly as user scrolls!
+  useEffect(() => {
+    if (showInteractive) return;
+    const nodes = stepRefs.current.filter((n): n is HTMLDivElement => n !== null);
+    if (nodes.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const idx = Number(entry.target.getAttribute("data-step-idx"));
+            if (!Number.isNaN(idx)) setActiveStep(idx);
+          }
+        }
+      },
+      { rootMargin: "-38% 0px -38% 0px", threshold: 0.1 },
+    );
+    nodes.forEach((n) => observer.observe(n));
+    return () => observer.disconnect();
+  }, [showInteractive]);
+
+  // Quietly connect to backend if available; fall back to clean preview copy (no scary errors!).
   useEffect(() => {
     api
       .bootstrap()
-      .then((info) => setCapabilities(info.capabilities))
+      .then((info) => {
+        setCapabilities(info.capabilities);
+        setBackendConnected(true);
+      })
       .catch(() => {
-        // Offline / API not started yet; UI stays honest and readable.
+        setBackendConnected(false);
       });
     api
       .listStarters()
-      .then((items) => setStarters(items))
-      .catch(() => {});
+      .then((items) => {
+        if (items.length > 0) {
+          // Keep friendly card titles from fallback metadata when matching IDs.
+          const titleMap = new Map(FALLBACK_STARTERS.map((s) => [s.id, s.title]));
+          setStarters(items.map((item) => ({ ...item, title: titleMap.get(item.id) })));
+        }
+      })
+      .catch(() => {
+        // Keep safe public preview cards without worked answers.
+      });
   }, []);
 
   // Hero typewriter prose reveal.
@@ -215,47 +452,74 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Cycling courtroom toast beneath hero page.
+  // Cycling ivory toast card beneath hero page.
   useEffect(() => {
     const id = window.setInterval(() => {
       setToastIdx((prev) => (prev + 1) % TOAST_ITEMS.length);
-    }, 3200);
+    }, 3400);
     return () => window.clearInterval(id);
   }, []);
 
-  function jumpToWorkbench(tab: WorkbenchTab) {
+  function openBinder(tab: WorkbenchTab = "passage") {
+    setShowInteractive(true);
     setActiveTab(tab);
-    document.getElementById("workbench")?.scrollIntoView({ behavior: "smooth" });
+    window.setTimeout(() => {
+      document.getElementById("workbench")?.scrollIntoView({ behavior: "smooth" });
+    }, 40);
   }
 
-  async function launchStarterQuick(locale: "en-IN" | "hi-IN" = "en-IN") {
-    try {
-      const snap = await api.createQuick({ court_locale: locale });
-      setActiveCase(snap);
-      jumpToWorkbench("charge");
-    } catch {
-      jumpToWorkbench("passage");
+  function scrollToStep(idx: number) {
+    setActiveStep(idx);
+    if (showInteractive) {
+      setActiveTab(STUDIO_STEPS[idx].tab);
+      return;
     }
+    stepRefs.current[idx]?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  async function launchStarterCard(card?: StarterPreview) {
+    if (backendConnected) {
+      try {
+        const snap = await api.createQuick({ court_locale: card?.locale ?? "en-IN" });
+        setPreviewStarter(null);
+        setActiveCase(snap);
+        openBinder("question");
+        return;
+      } catch {
+        // Fall through to calm preview in binder.
+      }
+    }
+    setActiveCase(null);
+    setPreviewStarter(card ?? starters[0]);
+    openBinder("question");
   }
 
   async function launchFooterNote(e: React.FormEvent) {
     e.preventDefault();
-    setFooterErr(null);
+    setFooterNotice(null);
     if (!footerNote.trim()) return;
+    if (!backendConnected) {
+      openBinder("passage");
+      setFooterNote("");
+      return;
+    }
     try {
       const snap = await api.createQuick({ note: footerNote.trim() });
+      setPreviewStarter(null);
       setActiveCase(snap);
       setFooterNote("");
-      jumpToWorkbench(snap.phase === "charge_review" ? "charge" : "passage");
-    } catch (err) {
-      setFooterErr(err instanceof Error ? err.message : "Could not start note trial.");
+      openBinder(snap.phase === "charge_review" ? "question" : "passage");
+    } catch {
+      setFooterNotice("Please connect the reading service to start feedback on your own note.");
     }
   }
 
   const currentBook = SHELF_BOOKS[selectedShelf];
+  const currentToast = TOAST_ITEMS[toastIdx];
   const firstChar = HERO_PROSE_LEAD.slice(0, 1);
   const restLead = HERO_PROSE_LEAD.slice(1, Math.max(1, typedLen));
   const doneTyping = typedLen >= HERO_PROSE_LEAD.length;
+  const railFillPct = (activeStep / (STUDIO_STEPS.length - 1)) * 100;
 
   return (
     <>
@@ -266,47 +530,48 @@ export default function App() {
             <span>Book Adalat</span>
           </a>
 
-          <nav className="nav-links" aria-label="Primary">
-            <a href="#starters">Quick Trial</a>
+          <nav className="nav-links" aria-label="Main navigation">
+            <a href="#starters">Free Cards</a>
             <a href="#workbench">How It Works</a>
-            <a href="#shelf">Voices</a>
-            <button type="button" className="link-subtle" onClick={() => jumpToWorkbench("history")}>
-              My Cases
+            <a href="#shelf">How We Help</a>
+            <button type="button" className="link-subtle" onClick={() => openBinder("history")}>
+              My Notes
             </button>
-            <div className="nav-dropdown">
+            <div className="nav-dropdown" ref={menuRef}>
               <button
                 type="button"
                 className="nav-dropdown-btn"
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((o) => !o)}
               >
-                Archive ▾
+                Extras ▾
               </button>
               {menuOpen && (
-                <div className="nav-menu" onMouseLeave={() => setMenuOpen(false)}>
+                <div className="nav-menu">
+                  <div className="nav-menu-heading">A reader’s toolkit</div>
                   <button
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
-                      void launchStarterQuick("en-IN");
+                      void launchStarterCard();
                     }}
                   >
                     <strong>Starter cards</strong>
-                    <span>Zero-credit practice passages</span>
+                    <span>Short passages ready to read</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
-                      jumpToWorkbench("passage");
+                      openBinder("passage");
                     }}
                   >
-                    <strong>Upload or paste</strong>
-                    <span>Nonfiction, fiction &amp; notes</span>
+                    <strong>Paste text or photo</strong>
+                    <span>Bring your own page or note</span>
                   </button>
                   <a href="#faq" onClick={() => setMenuOpen(false)}>
-                    <strong>Credits &amp; privacy</strong>
-                    <span>How data and spend are bounded</span>
+                    <strong>Common questions</strong>
+                    <span>Privacy, voice notes &amp; languages</span>
                   </a>
                 </div>
               )}
@@ -314,11 +579,15 @@ export default function App() {
           </nav>
 
           <div className="nav-actions">
-            <button type="button" className="link-subtle" onClick={() => jumpToWorkbench("history")}>
+            <button type="button" className="link-subtle" onClick={() => openBinder("history")}>
               History
             </button>
-            <button type="button" className="btn-pill btn-dark btn-sm" onClick={() => void launchStarterQuick("en-IN")}>
-              Start a trial →
+            <button
+              type="button"
+              className="btn-pill btn-dark btn-sm"
+              onClick={() => void launchStarterCard()}
+            >
+              Start reading →
             </button>
           </div>
         </div>
@@ -327,76 +596,95 @@ export default function App() {
       <main id="top">
         {/* Hero */}
         <section className="hero">
-          <div className="container hero-grid">
-            <div>
-              <div className="eyebrow">for readers</div>
-              <h1 className="display-serif hero-title">
-                Put one idea
-                <br />
-                on <em>trial.</em>
-              </h1>
-              <p className="hero-sub">
-                A calm reading courtroom for English and Hindi passages, fiction excerpts, and
-                personal notes. One pinned sentence, one fair question, one rubric verdict — with
-                strict credit control built in.
-              </p>
-              <div className="hero-ctas">
-                <button
-                  type="button"
-                  className="btn-pill btn-dark"
-                  onClick={() => void launchStarterQuick("en-IN")}
-                >
-                  Start quick trial →
-                </button>
-                <button
-                  type="button"
-                  className="btn-pill btn-ghost"
-                  onClick={() => jumpToWorkbench("passage")}
-                >
-                  Try your own note
-                </button>
+          <div className="container">
+            <div className="hero-grid">
+              <div>
+                <div className="eyebrow">for curious readers</div>
+                <h1 className="display-serif hero-title">
+                  Put one idea
+                  <br />
+                  on <em>trial.</em>
+                </h1>
+                <p className="hero-sub">
+                  A calm reading space for English and Hindi passages, stories, and personal notes.
+                  Read one short piece, answer one fair question, and see exactly what holds up.
+                </p>
+                <div className="hero-ctas">
+                  <button
+                    type="button"
+                    className="btn-pill btn-dark"
+                    onClick={() => void launchStarterCard()}
+                  >
+                    Try a free card →
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-pill btn-ghost"
+                    onClick={() => openBinder("passage")}
+                  >
+                    Bring your own note
+                  </button>
+                </div>
+                <div className="hero-note-line">
+                  <span
+                    className={`mode-dot ${
+                      backendConnected && capabilities?.provider_mode === "live" ? "live" : ""
+                    }`}
+                  />
+                  <span>
+                    {backendConnected
+                      ? capabilities?.provider_mode === "live"
+                        ? "Live reading coach ready · Audio plays only when you tap Listen"
+                        : "Practice mode ready · Free starter cards need no signup"
+                      : "Browse free starter cards anytime · No signup needed"}
+                  </span>
+                </div>
               </div>
-              <div className="mode-strip">
-                <span className={`mode-dot ${capabilities?.provider_mode === "live" ? "live" : ""}`} />
-                <span>
-                  {capabilities?.provider_mode === "live"
-                    ? "Live Sarvam AI connected"
-                    : "Local practice mode active · zero paid calls on starters"}
-                </span>
+
+              <div className="hero-stage">
+                <div className="hero-page">
+                  <div className="hero-page-meta">Card One · Example</div>
+                  <h2 className="hero-page-title">Free Fridays</h2>
+                  <p className="hero-prose">
+                    <span className="drop-cap">{firstChar}</span>
+                    {restLead}
+                    {doneTyping && <span className="pinned-phrase">{HERO_PROSE_PINNED}</span>}
+                    {!doneTyping && <span className="cursor-blink" aria-hidden="true" />}
+                  </p>
+                </div>
+
+                <div className="margin-note" aria-hidden="true">
+                  <span>wait — the bridge closed too?</span>
+                  <MarginArrow />
+                </div>
+
+                <div className="hero-toast" role="status" aria-live="polite">
+                  <span className="toast-avatar">{currentToast.initial}</span>
+                  <div className="toast-copy">
+                    <strong>{currentToast.title}</strong>
+                    <span>{currentToast.sub}</span>
+                  </div>
+                </div>
               </div>
-              <div className="turn-cue">Turn the page</div>
             </div>
 
-            <div className="hero-stage">
-              <div className="hero-page">
-                <div className="hero-page-meta">
-                  <span>EXHIBIT 01 · NONFICTION</span>
-                  <span>en-IN</span>
-                </div>
-                <p className="hero-prose">
-                  <span className="drop-cap">{firstChar}</span>
-                  {restLead}
-                  {doneTyping && <span className="pinned-phrase">{HERO_PROSE_PINNED}</span>}
-                  {!doneTyping && <span className="cursor-blink" aria-hidden="true" />}
-                </p>
-              </div>
-
-              <div className="margin-note" aria-hidden="true">
-                <span>wait — only six people?</span>
-                <MarginArrow />
-              </div>
-
-              <div className="hero-toast" role="status" aria-live="polite">
-                <span className="hero-toast-dot" />
-                <span>{TOAST_ITEMS[toastIdx]}</span>
-              </div>
+            <div className="turn-cue-wrap">
+              <button
+                type="button"
+                className="turn-cue"
+                onClick={() =>
+                  document.getElementById("workbench")?.scrollIntoView({ behavior: "smooth" })
+                }
+              >
+                Turn the page
+              </button>
             </div>
           </div>
         </section>
 
         {/* Infinite Marquee */}
-        <section className="marquee-band" aria-label="Supported reading formats">
-          <p className="marquee-label">every kind of idea belongs here</p>
+        <section className="marquee-band" aria-label="Kinds of reading">
+          <p className="marquee-label">every kind of idea is welcome here</p>
           <div className="marquee-track">
             {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((item, idx) => (
               <span className="marquee-item" key={`${item}-${idx}`}>
@@ -409,73 +697,131 @@ export default function App() {
           </div>
         </section>
 
-        {/* Sticky Studio Walkthrough + Interactive Workbench */}
+        {/* Scroll-driven Studio Walkthrough + Interactive Binder */}
         <section className="section" id="workbench">
           <div className="container">
-            <div className="section-header">
-              <div className="eyebrow">the courtroom</div>
+            <div className="section-header center">
+              <div className="eyebrow centered">the reading binder</div>
               <h2 className="display-serif section-title">
                 From one passage to a <em>sharper answer.</em>
               </h2>
               <p className="section-sub">
-                Every action in the binder below speaks directly to the Book Adalat API — with
-                strict idempotency keys, optimistic versioning, and zero auto-synthesized audio.
+                Everything you need to examine an idea lives in one quiet place. Keep scrolling to
+                watch a single reading unfold — or switch to your own binder anytime.
               </p>
             </div>
 
-            <div className="studio-grid">
-              <div className="stepper" role="tablist" aria-label="Trial stages">
-                {STUDIO_STEPS.map((step, idx) => (
-                  <button
-                    key={step.num}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeStep === idx}
-                    className={`step-card ${activeStep === idx ? "active" : ""}`}
-                    onClick={() => {
-                      setActiveStep(idx);
-                      setActiveTab(step.tab);
-                    }}
-                  >
-                    <span className="step-num">{step.num}</span>
-                    <div>
-                      <h3>{step.title}</h3>
-                      <p>{step.desc}</p>
-                    </div>
-                  </button>
-                ))}
-              </div>
+            <div className="mode-switch-bar">
+              <span>
+                {showInteractive
+                  ? "Interactive binder open — try any tab below."
+                  : `Step ${activeStep + 1} of 4 · Scroll or click a circle`}
+              </span>
+              <button
+                type="button"
+                className="btn-pill btn-ghost btn-sm"
+                onClick={() => setShowInteractive((v) => !v)}
+              >
+                {showInteractive ? "View scroll walkthrough" : "Open interactive binder →"}
+              </button>
+            </div>
 
+            {showInteractive ? (
               <Workbench
                 capabilities={capabilities}
+                backendConnected={backendConnected}
                 activeCase={activeCase}
+                previewStarter={previewStarter}
                 onCaseChange={setActiveCase}
+                onClearPreview={() => setPreviewStarter(null)}
                 activeTab={activeTab}
                 onTabChange={setActiveTab}
                 onStepSync={setActiveStep}
               />
-            </div>
+            ) : (
+              <div className="studio-scroll-zone">
+                <div className="studio-rail-col" aria-hidden="false">
+                  <div className="rail-track">
+                    <div className="rail-line">
+                      <div className="rail-line-fill" style={{ height: `${railFillPct}%` }} />
+                    </div>
+                    {STUDIO_STEPS.map((step, idx) => (
+                      <button
+                        key={step.num}
+                        type="button"
+                        aria-label={`Jump to step ${step.num}: ${step.title}`}
+                        className={`rail-dot ${activeStep === idx ? "active" : activeStep > idx ? "done" : ""}`}
+                        onClick={() => scrollToStep(idx)}
+                      >
+                        {step.num}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="studio-steps-col">
+                  {STUDIO_STEPS.map((step, idx) => (
+                    <div
+                      key={step.num}
+                      ref={(el) => {
+                        stepRefs.current[idx] = el;
+                      }}
+                      data-step-idx={idx}
+                      className={`scroll-step ${activeStep === idx ? "active" : ""}`}
+                      onClick={() => scrollToStep(idx)}
+                    >
+                      <div className="scroll-step-num">Step {step.num}</div>
+                      <h3>{step.title}</h3>
+                      <p>{step.desc}</p>
+                      {activeStep === idx && (
+                        <button
+                          type="button"
+                          className="btn-pill btn-ghost btn-sm"
+                          style={{ alignSelf: "flex-start" }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openBinder(step.tab);
+                          }}
+                        >
+                          Try this step →
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="studio-sticky-col">
+                  <WalkthroughPreview
+                    step={activeStep}
+                    onTryLive={() => openBinder(STUDIO_STEPS[activeStep].tab)}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
         {/* Interactive Bookshelf */}
         <section className="section shelf-band" id="shelf">
           <div className="container">
-            <div className="section-header">
-              <div className="eyebrow">the whole courtroom</div>
-              <h2 className="display-serif section-title">
-                Every role you need, on <em>one shelf.</em>
-              </h2>
-              <p className="section-sub">
-                Hover or select any spine to inspect how Book Adalat separates deterministic rules
-                from model calls.
-              </p>
+            <div className="shelf-header-row">
+              <div className="section-header" style={{ marginBottom: 0 }}>
+                <div className="eyebrow">the whole library</div>
+                <h2 className="display-serif section-title">
+                  Every helper you need, on <em>one shelf.</em>
+                </h2>
+                <p className="section-sub">
+                  Hover or tap any book spine to see how Book Adalat keeps reading calm, fair, and
+                  private.
+                </p>
+              </div>
+              <InkwellSvg />
             </div>
 
             <div className="shelf-layout">
               <div>
                 <div className="shelf-stage">
-                  <div className="book-spines" role="tablist" aria-label="Courtroom roles">
+                  <div className="book-spines" role="tablist" aria-label="Reading helpers">
                     {SHELF_BOOKS.map((book, idx) => (
                       <button
                         key={book.id}
@@ -490,7 +836,7 @@ export default function App() {
                       >
                         <span className="spine-band" />
                         <span>{book.spine}</span>
-                        <span className="spine-band" />
+                        <span className="spine-roman">{book.roman}</span>
                       </button>
                     ))}
                   </div>
@@ -499,7 +845,7 @@ export default function App() {
                 <div className="shelf-ledge" />
               </div>
 
-              <article className="shelf-card" aria-live="polite">
+              <article className="shelf-card" key={currentBook.id} aria-live="polite">
                 <div className="shelf-vol">{currentBook.vol}</div>
                 <h3>{currentBook.title}</h3>
                 <p>{currentBook.desc}</p>
@@ -509,65 +855,53 @@ export default function App() {
           </div>
         </section>
 
-        {/* Fanned Starter Card Deck */}
+        {/* 6-Card Single-Row Fanned Starter Deck */}
         <section className="section" id="starters">
           <div className="container">
             <div className="section-header center">
-              <div className="eyebrow centered">free cards</div>
+              <div className="eyebrow centered">free starter cards</div>
               <h2 className="display-serif section-title">
-                Starter decks for <em>blank-page days.</em>
+                Starter cards for <em>blank-page days.</em>
               </h2>
               <p className="section-sub">
-                No worked answers are leaked to the browser. Click any card to open a zero-credit
-                practice trial right in the workbench.
+                No account needed. Pick a short passage, think through the question, and test your
+                reasoning.
               </p>
             </div>
 
-            <div className="deck-grid">
-              {starters.length > 0 ? (
-                starters.map((card, idx) => (
-                  <button
-                    key={card.id}
-                    type="button"
-                    className="starter-card"
-                    onClick={() => void launchStarterQuick(card.locale)}
-                  >
-                    <div>
-                      <div className="starter-meta">
-                        <span>NO. {idx + 1}</span>
-                        <span>
-                          {card.mode} · {card.locale}
-                        </span>
-                      </div>
-                      <h3 className="starter-question" style={{ marginTop: 12 }}>
-                        {card.question}
-                      </h3>
-                    </div>
-                    <p className="starter-excerpt">{card.text}</p>
-                    <span className="starter-cta">Put on trial →</span>
-                  </button>
-                ))
-              ) : (
-                <div
-                  className="wb-alert info"
-                  style={{ gridColumn: "1 / -1", textAlign: "center" }}
+            <div className="deck-fan">
+              {starters.slice(0, 6).map((card, idx) => (
+                <button
+                  key={card.id}
+                  type="button"
+                  className="starter-card"
+                  onClick={() => void launchStarterCard(card)}
                 >
-                  Starter cards load from <code>GET /api/v1/starters</code> once the FastAPI
-                  backend is connected via <code>VITE_API_BASE_URL</code>.
-                </div>
-              )}
+                  <div>
+                    <div className="starter-meta">NO. {idx + 1}</div>
+                    <h3 className="starter-title">{card.title || `Card ${idx + 1}`}</h3>
+                  </div>
+                  <p className="starter-excerpt">{card.text}</p>
+                  <span className="starter-cta">Try it free →</span>
+                </button>
+              ))}
             </div>
           </div>
         </section>
 
-        {/* Numbered FAQ Accordion */}
-        <section className="section" id="faq" style={{ paddingTop: 32 }}>
-          <div className="container">
-            <div className="section-header center">
-              <div className="eyebrow centered">questions</div>
+        {/* 2-Column Editorial FAQ */}
+        <section className="section" id="faq" style={{ paddingTop: 28 }}>
+          <div className="container faq-layout">
+            <div>
+              <div className="eyebrow">before you begin</div>
               <h2 className="display-serif section-title">
-                Honest notes before you <em>begin.</em>
+                Questions,
+                <br />
+                <em>answered.</em>
               </h2>
+              <p className="section-sub">
+                Everything you might wonder before trying your first reading.
+              </p>
             </div>
 
             <div className="faq-list">
@@ -603,37 +937,73 @@ export default function App() {
       {/* Nocturnal Spotlight Footer */}
       <footer className="nocturnal-footer">
         <div className="container">
-          <PendantLampSvg />
-          <h2 className="footer-headline">
-            Your next trial starts <em>tonight.</em>
-          </h2>
-          <p className="footer-sub">
-            Jot one claim or belief you want to examine honestly. It stays private to your
-            anonymous session.
-          </p>
-          <form className="footer-form" onSubmit={(e) => void launchFooterNote(e)}>
-            <input
-              type="text"
-              placeholder="I understand a chapter better after explaining it aloud…"
-              aria-label="Personal reflection note"
-              value={footerNote}
-              onChange={(e) => setFooterNote(e.target.value)}
-            />
-            <button type="submit" className="btn-pill btn-ivory btn-sm">
-              Put it on trial →
-            </button>
-          </form>
-          {footerErr && (
-            <p style={{ color: "#f2a4a9", fontSize: 13, marginTop: -38, marginBottom: 38 }}>
-              {footerErr}
+          <div className="footer-spotlight">
+            <CrescentMoonSvg />
+            <PendantLampSvg />
+            <h2 className="footer-headline">
+              Your next reading starts <em>tonight.</em>
+            </h2>
+            <p className="footer-sub">
+              Jot down one idea or claim you want to examine honestly. It stays private to you.
             </p>
-          )}
-          <div className="footer-meta">
-            <span>Book Adalat · Built for grounded reading &amp; fair self-testing</span>
-            <span>Sarvam AI backend · Cloudflare Pages frontend</span>
+            <form className="footer-form" onSubmit={(e) => void launchFooterNote(e)}>
+              <input
+                type="text"
+                placeholder="I understand a chapter better after explaining it aloud…"
+                aria-label="Write a personal thought"
+                value={footerNote}
+                onChange={(e) => setFooterNote(e.target.value)}
+              />
+              <button type="submit" className="btn-pill btn-ivory btn-sm">
+                Start reading →
+              </button>
+            </form>
+            {footerNotice && (
+              <p style={{ color: "#f2c4c7", fontSize: 13, marginTop: 14 }}>{footerNotice}</p>
+            )}
           </div>
+
+          <div className="footer-columns">
+            <div className="footer-col">
+              <div className="brand" style={{ color: "#fffdf8", marginBottom: 10 }}>
+                <LogoMark size={22} />
+                <span>Book Adalat</span>
+              </div>
+              <p style={{ color: "rgba(246,242,234,0.62)", margin: 0, maxWidth: 260 }}>
+                A calm reading space where one idea meets one fair question.
+              </p>
+            </div>
+            <div className="footer-col">
+              <h4>Practice</h4>
+              <a href="#starters">Free starter cards</a>
+              <button type="button" onClick={() => openBinder("passage")}>
+                Paste a passage
+              </button>
+              <button type="button" onClick={() => openBinder("history")}>
+                My notes
+              </button>
+            </div>
+            <div className="footer-col">
+              <h4>Explore</h4>
+              <a href="#workbench">How it works</a>
+              <a href="#shelf">Every helper</a>
+              <a href="#faq">Common questions</a>
+            </div>
+            <div className="footer-col">
+              <h4>Languages</h4>
+              <span>English</span>
+              <span>हिन्दी</span>
+              <span>Hinglish</span>
+            </div>
+          </div>
+
           <div className="footer-watermark" aria-hidden="true">
             Book Adalat
+          </div>
+
+          <div className="footer-legal">
+            <span>Book Adalat · Quiet reading, clear thinking</span>
+            <span>No ads · No public feed · Audio only when you tap play</span>
           </div>
         </div>
       </footer>

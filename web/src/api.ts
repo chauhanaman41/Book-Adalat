@@ -133,6 +133,7 @@ export interface SessionInfo {
 
 export interface StarterPreview {
   id: string;
+  title?: string;
   locale: Locale;
   mode: "nonfiction" | "fiction";
   subject: string | null;
@@ -153,6 +154,19 @@ export class ApiClientError extends Error {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
+const OFFLINE_MESSAGE =
+  "The reading service isn’t connected right now. You can browse free cards and try the walkthrough — feedback unlocks as soon as the server is connected.";
+
+function offlineError(status = 503): ApiClientError {
+  return new ApiClientError(status, {
+    code: "backend_offline",
+    message: OFFLINE_MESSAGE,
+    retryable: true,
+    request_id: "",
+    retry_after_seconds: null,
+  });
+}
+
 function makeUuid(): string {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
     return crypto.randomUUID();
@@ -166,22 +180,57 @@ function makeUuid(): string {
 
 let csrfToken = "";
 
+function isJsonResponse(resp: Response): boolean {
+  const ct = (resp.headers.get("content-type") ?? "").toLowerCase();
+  return ct.includes("application/json");
+}
+
+function friendlyStatusMessage(status: number): string {
+  if (status === 401) return "Your reading session expired. Please refresh the page to start fresh.";
+  if (status === 403) return "We couldn’t verify this request. Please refresh the page and try again.";
+  if (status === 404) return "We couldn’t find that reading note anymore.";
+  if (status === 409) return "That step already finished or isn’t available right now.";
+  if (status === 410) return "That audio clip has expired. Click play again to generate a fresh one.";
+  if (status === 412) return "This page updated in another tab. Refresh to load the latest version.";
+  if (status === 413) return "That file is too large. Please try a smaller photo or shorter clip.";
+  if (status === 415) return "Please upload a JPEG/PNG photo or a short voice recording.";
+  if (status === 422) return "Please double-check what you entered and try again.";
+  if (status === 429) return "Daily practice limit reached for now. Please try again a little later.";
+  return "Something went wrong while reaching the reading service. Please try again in a moment.";
+}
+
 async function parseError(resp: Response): Promise<ApiClientError> {
-  try {
-    const data = await resp.json();
-    if (data && data.error) {
-      return new ApiClientError(resp.status, data.error as ApiErrorBody);
+  if (isJsonResponse(resp)) {
+    try {
+      const data = await resp.json();
+      if (data && data.error) {
+        return new ApiClientError(resp.status, data.error as ApiErrorBody);
+      }
+    } catch {
+      // Fall through to calm human message.
     }
-  } catch {
-    // Fallback below
+  } else {
+    // HTML fallback page returned instead of a backend API response.
+    return offlineError(resp.status);
   }
   return new ApiClientError(resp.status, {
     code: "http_error",
-    message: `Request failed (${resp.status}).`,
-    retryable: false,
+    message: friendlyStatusMessage(resp.status),
+    retryable: resp.status >= 500,
     request_id: "",
     retry_after_seconds: null,
   });
+}
+
+async function parseSuccessJson<T>(resp: Response): Promise<T> {
+  if (!isJsonResponse(resp)) {
+    throw offlineError(resp.status);
+  }
+  try {
+    return (await resp.json()) as T;
+  } catch {
+    throw offlineError(resp.status);
+  }
 }
 
 async function reqJson<T>(
@@ -207,19 +256,24 @@ async function reqJson<T>(
   if (opts.version !== undefined) {
     headers["If-Match"] = `"${opts.version}"`;
   }
-  const resp = await fetch(`${API_BASE}${path}`, {
-    method: opts.method ?? "GET",
-    headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-    credentials: "include",
-  });
+  let resp: Response;
+  try {
+    resp = await fetch(`${API_BASE}${path}`, {
+      method: opts.method ?? "GET",
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      credentials: "include",
+    });
+  } catch {
+    throw offlineError(0);
+  }
   if (!resp.ok) {
     throw await parseError(resp);
   }
   if (resp.status === 204) {
     return undefined as T;
   }
-  return (await resp.json()) as T;
+  return parseSuccessJson<T>(resp);
 }
 
 async function reqForm<T>(
@@ -236,16 +290,21 @@ async function reqForm<T>(
   if (opts.version !== undefined) {
     headers["If-Match"] = `"${opts.version}"`;
   }
-  const resp = await fetch(`${API_BASE}${path}`, {
-    method: "POST",
-    headers,
-    body: form,
-    credentials: "include",
-  });
+  let resp: Response;
+  try {
+    resp = await fetch(`${API_BASE}${path}`, {
+      method: "POST",
+      headers,
+      body: form,
+      credentials: "include",
+    });
+  } catch {
+    throw offlineError(0);
+  }
   if (!resp.ok) {
     throw await parseError(resp);
   }
-  return (await resp.json()) as T;
+  return parseSuccessJson<T>(resp);
 }
 
 export const api = {
@@ -284,7 +343,9 @@ export const api = {
     return reqJson<CaseSnapshot>(`/api/v1/cases/${caseId}`, { useCsrf: false });
   },
 
-  async createSample(opts: { demo?: boolean; scheduled?: boolean; speech?: boolean } = {}): Promise<CaseSnapshot> {
+  async createSample(
+    opts: { demo?: boolean; scheduled?: boolean; speech?: boolean } = {},
+  ): Promise<CaseSnapshot> {
     return reqJson<CaseSnapshot>("/api/v1/cases/sample", {
       method: "POST",
       body: {
@@ -456,6 +517,10 @@ export const api = {
     });
     if (!resp.ok) {
       throw await parseError(resp);
+    }
+    const ct = (resp.headers.get("content-type") ?? "").toLowerCase();
+    if (!ct.includes("audio")) {
+      throw offlineError(resp.status);
     }
     const blob = await resp.blob();
     return URL.createObjectURL(blob);

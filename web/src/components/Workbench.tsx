@@ -7,14 +7,18 @@ import {
   type CaseSummary,
   type Locale,
   type MediaKind,
+  type StarterPreview,
 } from "../api.ts";
 
-export type WorkbenchTab = "passage" | "charge" | "defence" | "verdict" | "history";
+export type WorkbenchTab = "passage" | "question" | "answer" | "feedback" | "history";
 
 interface WorkbenchProps {
   capabilities: Capabilities | null;
+  backendConnected: boolean;
   activeCase: CaseSnapshot | null;
+  previewStarter: StarterPreview | null;
   onCaseChange: (snap: CaseSnapshot | null) => void;
+  onClearPreview: () => void;
   activeTab: WorkbenchTab;
   onTabChange: (tab: WorkbenchTab) => void;
   onStepSync: (step: number) => void;
@@ -22,15 +26,43 @@ interface WorkbenchProps {
 
 const PENDING_PHASES = new Set(["parsing", "charging", "transcribing", "judging"]);
 
+function friendlyPhase(phase: CaseSnapshot["phase"]): string {
+  switch (phase) {
+    case "parsing":
+      return "Reading photo…";
+    case "evidence_review":
+      return "Check the page";
+    case "charging":
+      return "Preparing question…";
+    case "charge_review":
+      return "Review question";
+    case "awaiting_defence":
+      return "Ready for your answer";
+    case "transcribing":
+      return "Listening…";
+    case "transcript_review":
+      return "Check your words";
+    case "judging":
+      return "Reading your answer…";
+    case "decided":
+      return "Feedback ready";
+    case "failed":
+      return "Needs another try";
+  }
+}
+
 export function Workbench({
   capabilities,
+  backendConnected,
   activeCase,
+  previewStarter,
   onCaseChange,
+  onClearPreview,
   activeTab,
   onTabChange,
   onStepSync,
 }: WorkbenchProps) {
-  const [intakeKind, setIntakeKind] = useState<"quick" | "note" | "text" | "photo">("quick");
+  const [intakeKind, setIntakeKind] = useState<"starter" | "note" | "text" | "photo">("starter");
   const [mode, setMode] = useState<"nonfiction" | "fiction">("nonfiction");
   const [subject, setSubject] = useState("");
   const [pageLocale, setPageLocale] = useState<Locale>("en-IN");
@@ -61,7 +93,6 @@ export function Workbench({
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
 
-  // Sync local draft fields cleanly whenever active case changes.
   useEffect(() => {
     if (!activeCase) return;
     if (activeCase.evidence.length > 0) {
@@ -89,7 +120,6 @@ export function Workbench({
     }
   }, [activeCase?.id, activeCase?.version, activeCase?.phase]);
 
-  // Poll pending core jobs or pending media assets cleanly.
   useEffect(() => {
     if (!activeCase) return;
     const needsPoll =
@@ -104,22 +134,21 @@ export function Workbench({
         const next = await api.getCase(activeCase.id);
         onCaseChange(next);
         if (next.phase === "charge_review" && activeCase.phase === "charging") {
-          onTabChange("charge");
+          onTabChange("question");
         } else if (next.phase === "evidence_review" && activeCase.phase === "parsing") {
           onTabChange("passage");
         } else if (next.phase === "transcript_review" && activeCase.phase === "transcribing") {
-          onTabChange("defence");
+          onTabChange("answer");
         } else if (next.phase === "decided" && activeCase.phase === "judging") {
-          onTabChange("verdict");
+          onTabChange("feedback");
         }
       } catch (err) {
-        setBanner({ kind: "error", text: err instanceof Error ? err.message : "Polling failed." });
+        handleError(err);
       }
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [activeCase]);
 
-  // Clean up object URLs on unmount.
   useEffect(() => {
     return () => {
       Object.values(audioUrls).forEach((u) => {
@@ -129,28 +158,31 @@ export function Workbench({
     };
   }, []);
 
-  // Load history when tab is opened.
   useEffect(() => {
-    if (activeTab === "history") {
+    if (activeTab === "history" && backendConnected) {
       void refreshHistory();
     }
-  }, [activeTab, dueOnly]);
+  }, [activeTab, dueOnly, backendConnected]);
 
   async function refreshHistory() {
     try {
       const list = await api.listCases(dueOnly);
       setCases(list);
     } catch (err) {
-      setBanner({ kind: "error", text: err instanceof Error ? err.message : "Could not load history." });
+      handleError(err);
     }
   }
 
   function handleError(err: unknown) {
     if (err instanceof ApiClientError) {
-      const resetNote = err.detail.reset_at ? ` Resets at ${err.detail.reset_at}.` : "";
+      if (err.detail.code === "backend_offline") {
+        setBanner({ kind: "info", text: err.detail.message });
+        return;
+      }
+      const resetNote = err.detail.reset_at ? " You can try again after the reset." : "";
       setBanner({ kind: "error", text: `${err.detail.message}${resetNote}` });
     } else {
-      setBanner({ kind: "error", text: err instanceof Error ? err.message : "Action failed." });
+      setBanner({ kind: "info", text: "Please try again in a moment." });
     }
   }
 
@@ -171,7 +203,7 @@ export function Workbench({
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setBanner({
         kind: "info",
-        text: "Microphone recording is unavailable in this browser. Type your defence below instead.",
+        text: "Voice recording isn’t available in this browser. You can simply type your answer below.",
       });
       return;
     }
@@ -209,13 +241,9 @@ export function Workbench({
     } catch {
       setBanner({
         kind: "info",
-        text: "Microphone access was denied. You can type your defence directly with zero audio cost.",
+        text: "Microphone permission wasn’t granted. No problem — just type your answer below.",
       });
     }
-  }
-
-  function stopRecording() {
-    recorderRef.current?.stop();
   }
 
   async function playMedia(kind: MediaKind) {
@@ -230,7 +258,7 @@ export function Workbench({
         const url = await api.fetchMediaObjectUrl(snap.id, kind);
         setAudioUrls((prev) => ({ ...prev, [kind]: url }));
       } else {
-        setBanner({ kind: "info", text: `Preparing ${kind} audio on demand…` });
+        setBanner({ kind: "info", text: "Preparing audio for you…" });
       }
     });
   }
@@ -243,18 +271,24 @@ export function Workbench({
     });
   }
 
+  const displayTitle = activeCase
+    ? `Round ${activeCase.round + 1} · ${activeCase.mode === "reflection" ? "Personal note" : activeCase.mode === "fiction" ? "Story excerpt" : "Reading passage"}`
+    : previewStarter
+      ? previewStarter.title || "Starter card"
+      : "Your reading binder";
+
   return (
-    <div className="workbench" role="region" aria-label="Book Adalat courtroom workbench">
+    <div className="workbench" role="region" aria-label="Interactive reading binder">
       <aside className="wb-sidebar">
         <div>
-          <div className="wb-binder-label">Courtroom Binder</div>
-          <nav className="wb-nav" aria-label="Workbench sections">
+          <div className="wb-binder-label">Reading Binder</div>
+          <nav className="wb-nav" aria-label="Binder sections">
             {(
               [
                 ["passage", "PASSAGE", activeCase?.evidence.length ? `${activeCase.evidence.length}` : ""],
-                ["charge", "CHARGE", activeCase?.charge ? "●" : ""],
-                ["defence", "DEFENCE", activeCase?.transcript ? "●" : ""],
-                ["verdict", "VERDICT", activeCase?.verdict ? `${activeCase.verdict.total}/10` : ""],
+                ["question", "QUESTION", activeCase?.charge || previewStarter ? "●" : ""],
+                ["answer", "ANSWER", activeCase?.transcript ? "●" : ""],
+                ["feedback", "FEEDBACK", activeCase?.verdict ? `${activeCase.verdict.total}/10` : ""],
                 ["history", "HISTORY", ""],
               ] as [WorkbenchTab, string, string][]
             ).map(([key, label, badge]) => (
@@ -273,12 +307,17 @@ export function Workbench({
 
         <div className="wb-side-foot">
           <div>
-            Mode:{" "}
-            <strong>{capabilities?.provider_mode === "live" ? "Live Sarvam" : "Local practice"}</strong>
+            Status:{" "}
+            <strong>
+              {!backendConnected
+                ? "Preview mode"
+                : capabilities?.provider_mode === "live"
+                  ? "Live reading coach"
+                  : "Practice mode"}
+            </strong>
           </div>
           <div>
-            Paid API:{" "}
-            <strong>{capabilities?.paid_available ? "Budget open" : "Zero-spend mode"}</strong>
+            Audio: <strong>Only when you click play</strong>
           </div>
           {activeCase && (
             <button
@@ -291,11 +330,11 @@ export function Workbench({
                   onCaseChange(null);
                   setAudioUrls({});
                   onTabChange("passage");
-                  setBanner({ kind: "info", text: "Case series permanently erased." });
+                  setBanner({ kind: "info", text: "This reading was removed from your notebook." });
                 })
               }
             >
-              Delete current series
+              Delete this reading
             </button>
           )}
         </div>
@@ -304,21 +343,26 @@ export function Workbench({
       <div className="wb-main">
         <div className="wb-topbar">
           <div>
-            <strong style={{ fontFamily: "var(--font-serif)", fontSize: 20, fontWeight: 500 }}>
-              {activeCase
-                ? `Case Round ${activeCase.round} · ${activeCase.mode}`
-                : "Open a new reading trial"}
+            <strong style={{ fontFamily: "var(--font-serif)", fontSize: 21, fontWeight: 500 }}>
+              {displayTitle}
             </strong>
-            {activeCase?.subject && (
+            {(activeCase?.subject || previewStarter?.subject) && (
               <span style={{ marginLeft: 10, fontSize: 13, color: "var(--ink-muted)" }}>
-                Subject: {activeCase.subject}
+                About {activeCase?.subject || previewStarter?.subject}
               </span>
             )}
           </div>
           <span className={`wb-phase-pill ${activeCase ? "" : "neutral"}`}>
-            {activeCase ? activeCase.phase.replace("_", " ") : "ready"}
+            {activeCase ? friendlyPhase(activeCase.phase) : previewStarter ? "Starter card" : "Ready"}
           </span>
         </div>
+
+        {!backendConnected && !banner && (
+          <div className="wb-alert info">
+            You’re browsing the preview right now. Pick any starter card to read it here — feedback
+            on your own answers unlocks once the reading service is connected.
+          </div>
+        )}
 
         {banner && (
           <div className={`wb-alert ${banner.kind === "info" ? "info" : ""}`} role="alert">
@@ -328,7 +372,7 @@ export function Workbench({
 
         {activeCase?.error && (
           <div className="wb-alert" role="alert">
-            <strong>{activeCase.error.code}:</strong> {activeCase.error.message}
+            {activeCase.error.message}
             {activeCase.allowed_actions.includes("retry") && (
               <button
                 type="button"
@@ -342,22 +386,22 @@ export function Workbench({
                   })
                 }
               >
-                Retry step
+                Try again
               </button>
             )}
           </div>
         )}
 
-        {/* PASSAGE / INTAKE */}
+        {/* PASSAGE / START */}
         {activeTab === "passage" && (
           <div style={{ display: "grid", gap: 16 }}>
-            <div className="wb-intake-tabs" role="tablist" aria-label="Case source">
+            <div className="wb-intake-tabs" role="tablist" aria-label="Choose what to bring">
               {(
                 [
-                  ["quick", "Starter"],
+                  ["starter", "Starter card"],
                   ["note", "My note"],
                   ["text", "Paste text"],
-                  ["photo", "Photo OCR"],
+                  ["photo", "Book photo"],
                 ] as const
               ).map(([k, label]) => (
                 <button
@@ -373,22 +417,21 @@ export function Workbench({
               ))}
             </div>
 
-            {intakeKind === "quick" && (
+            {intakeKind === "starter" && (
               <div style={{ display: "grid", gap: 12 }}>
                 <p style={{ margin: 0, fontSize: 13.5, color: "var(--ink-muted)" }}>
-                  Free prepared challenge cards require zero provider calls to open. Choose your
-                  courtroom language and step right into the charge.
+                  Open a short, ready-made reading card in English or Hindi. No upload needed.
                 </p>
                 <div className="wb-row">
                   <select
-                    aria-label="Court locale"
+                    aria-label="Language"
                     className="wb-select"
                     style={{ width: 150 }}
                     value={courtLocale}
                     onChange={(e) => setCourtLocale(e.target.value as Locale)}
                   >
-                    <option value="en-IN">English (IN)</option>
-                    <option value="hi-IN">हिन्दी (IN)</option>
+                    <option value="en-IN">English</option>
+                    <option value="hi-IN">हिन्दी</option>
                   </select>
                   <label className="wb-checkbox">
                     <input
@@ -396,7 +439,7 @@ export function Workbench({
                       checked={scheduled}
                       onChange={(e) => setScheduled(e.target.checked)}
                     />
-                    Schedule 1/3/7-day review
+                    Remind me to revisit in 1, 3, and 7 days
                   </label>
                   <button
                     type="button"
@@ -404,13 +447,14 @@ export function Workbench({
                     disabled={busy}
                     onClick={() =>
                       void runAction(async () => {
+                        onClearPreview();
                         const snap = await api.createQuick({ court_locale: courtLocale, scheduled });
                         onCaseChange(snap);
-                        onTabChange("charge");
+                        onTabChange("question");
                       })
                     }
                   >
-                    Open starter trial →
+                    Open starter card →
                   </button>
                   <button
                     type="button"
@@ -418,16 +462,17 @@ export function Workbench({
                     disabled={busy}
                     onClick={() =>
                       void runAction(async () => {
+                        onClearPreview();
                         const snap = await api.createSample({
                           demo: Boolean(capabilities?.demo_clock_enabled),
                           scheduled: Boolean(capabilities?.demo_clock_enabled),
                         });
                         onCaseChange(snap);
-                        onTabChange("charge");
+                        onTabChange("question");
                       })
                     }
                   >
-                    Load sample case
+                    Try example passage
                   </button>
                 </div>
               </div>
@@ -436,25 +481,25 @@ export function Workbench({
             {intakeKind === "note" && (
               <div style={{ display: "grid", gap: 12 }}>
                 <div className="wb-field">
-                  <label htmlFor="wb-note">One personal thought or learning belief (1–1500 chars)</label>
+                  <label htmlFor="wb-note">Write one thought, belief, or study habit</label>
                   <textarea
                     id="wb-note"
                     className="wb-textarea"
-                    placeholder="e.g., I learn best when I summarize a chapter aloud after reading it."
+                    placeholder="For example: I remember a chapter much better when I explain it aloud."
                     value={noteInput}
                     onChange={(e) => setNoteInput(e.target.value)}
                   />
                 </div>
                 <div className="wb-row">
                   <select
-                    aria-label="Court locale"
+                    aria-label="Language"
                     className="wb-select"
                     style={{ width: 150 }}
                     value={courtLocale}
                     onChange={(e) => setCourtLocale(e.target.value as Locale)}
                   >
-                    <option value="en-IN">English (IN)</option>
-                    <option value="hi-IN">हिन्दी (IN)</option>
+                    <option value="en-IN">English</option>
+                    <option value="hi-IN">हिन्दी</option>
                   </select>
                   <button
                     type="button"
@@ -462,6 +507,7 @@ export function Workbench({
                     disabled={busy || !noteInput.trim()}
                     onClick={() =>
                       void runAction(async () => {
+                        onClearPreview();
                         const snap = await api.createQuick({
                           note: noteInput,
                           court_locale: courtLocale,
@@ -469,11 +515,11 @@ export function Workbench({
                         });
                         onCaseChange(snap);
                         setNoteInput("");
-                        onTabChange(snap.phase === "charge_review" ? "charge" : "passage");
+                        onTabChange(snap.phase === "charge_review" ? "question" : "passage");
                       })
                     }
                   >
-                    Put note on trial →
+                    Test this thought →
                   </button>
                 </div>
               </div>
@@ -483,41 +529,41 @@ export function Workbench({
               <div style={{ display: "grid", gap: 12 }}>
                 <div className="wb-row">
                   <select
-                    aria-label="Mode"
+                    aria-label="Type of reading"
                     className="wb-select"
-                    style={{ width: 140 }}
+                    style={{ width: 165 }}
                     value={mode}
                     onChange={(e) => setMode(e.target.value as "nonfiction" | "fiction")}
                   >
-                    <option value="nonfiction">Nonfiction</option>
-                    <option value="fiction">Fiction</option>
+                    <option value="nonfiction">Article or essay</option>
+                    <option value="fiction">Story or novel</option>
                   </select>
                   {mode === "fiction" && (
                     <input
                       className="wb-input"
-                      style={{ width: 180 }}
-                      placeholder="Character / subject"
+                      style={{ width: 190 }}
+                      placeholder="Character name (e.g. Mira)"
                       value={subject}
                       onChange={(e) => setSubject(e.target.value)}
                     />
                   )}
                   <select
-                    aria-label="Page locale"
+                    aria-label="Passage language"
                     className="wb-select"
                     style={{ width: 140 }}
                     value={pageLocale}
                     onChange={(e) => setPageLocale(e.target.value as Locale)}
                   >
-                    <option value="en-IN">Page: en-IN</option>
-                    <option value="hi-IN">Page: hi-IN</option>
+                    <option value="en-IN">English</option>
+                    <option value="hi-IN">हिन्दी</option>
                   </select>
                 </div>
                 <div className="wb-field">
-                  <label htmlFor="wb-passage">Paste one page (40–8,000 characters, bypasses OCR)</label>
+                  <label htmlFor="wb-passage">Paste a short paragraph (40 to 8,000 characters)</label>
                   <textarea
                     id="wb-passage"
                     className="wb-textarea"
-                    placeholder="Paste a short paragraph from an article, essay, or public-domain chapter…"
+                    placeholder="Paste one paragraph from an article, essay, or story…"
                     value={passageInput}
                     onChange={(e) => setPassageInput(e.target.value)}
                   />
@@ -529,6 +575,7 @@ export function Workbench({
                   disabled={busy || passageInput.trim().length < 40}
                   onClick={() =>
                     void runAction(async () => {
+                      onClearPreview();
                       const snap = await api.createTextCase({
                         text: passageInput,
                         mode,
@@ -542,16 +589,16 @@ export function Workbench({
                     })
                   }
                 >
-                  Segment evidence →
+                  Prepare passage →
                 </button>
               </div>
             )}
 
             {intakeKind === "photo" && (
               <div style={{ display: "grid", gap: 12 }}>
-                <p style={{ margin: 0, fontSize: 13, color: "var(--ink-muted)" }}>
-                  Upload a JPEG or PNG page (max 8 MB / 16 MP). EXIF metadata is stripped before OCR,
-                  and raw uploads are deleted right after handoff.
+                <p style={{ margin: 0, fontSize: 13.5, color: "var(--ink-muted)" }}>
+                  Add a clear JPEG or PNG photo of one page. Personal camera details are stripped
+                  automatically, and the photo is deleted right after we read its text.
                 </p>
                 <div className="wb-row">
                   <input
@@ -560,18 +607,19 @@ export function Workbench({
                     onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)}
                   />
                   <select
+                    aria-label="Type of reading"
                     className="wb-select"
-                    style={{ width: 140 }}
+                    style={{ width: 165 }}
                     value={mode}
                     onChange={(e) => setMode(e.target.value as "nonfiction" | "fiction")}
                   >
-                    <option value="nonfiction">Nonfiction</option>
-                    <option value="fiction">Fiction</option>
+                    <option value="nonfiction">Article or essay</option>
+                    <option value="fiction">Story or novel</option>
                   </select>
                   {mode === "fiction" && (
                     <input
                       className="wb-input"
-                      style={{ width: 170 }}
+                      style={{ width: 180 }}
                       placeholder="Character name"
                       value={subject}
                       onChange={(e) => setSubject(e.target.value)}
@@ -584,7 +632,7 @@ export function Workbench({
                     checked={parseConsent}
                     onChange={(e) => setParseConsent(e.target.checked)}
                   />
-                  I consent to run Parse OCR on this photo (<code>parse=true</code>)
+                  Yes, read the words from this photo
                 </label>
                 <button
                   type="button"
@@ -594,6 +642,7 @@ export function Workbench({
                   onClick={() =>
                     photoFile &&
                     void runAction(async () => {
+                      onClearPreview();
                       const snap = await api.createPhotoCase({
                         file: photoFile,
                         parse: parseConsent,
@@ -607,24 +656,54 @@ export function Workbench({
                     })
                   }
                 >
-                  Parse page &amp; review →
+                  Read page &amp; continue →
                 </button>
               </div>
             )}
 
             {activeCase?.note && (
               <div className="quote-callout">
-                <div style={{ fontSize: 10.5, letterSpacing: "0.14em", textTransform: "uppercase", fontStyle: "normal", color: "var(--crimson)", marginBottom: 4 }}>
-                  Private reflection note
+                <div
+                  style={{
+                    fontSize: 11,
+                    fontStyle: "normal",
+                    color: "var(--crimson)",
+                    marginBottom: 4,
+                  }}
+                >
+                  Your note
                 </div>
                 {activeCase.note}
               </div>
             )}
 
+            {!activeCase && previewStarter && (
+              <div className="quote-callout">
+                <div
+                  style={{
+                    fontSize: 11,
+                    fontStyle: "normal",
+                    color: "var(--crimson)",
+                    marginBottom: 4,
+                  }}
+                >
+                  Selected starter card
+                </div>
+                {previewStarter.text}
+              </div>
+            )}
+
             {activeCase && activeCase.evidence.length > 0 && (
-              <div style={{ display: "grid", gap: 10, borderTop: "1px solid var(--hairline)", paddingTop: 14 }}>
-                <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-muted)" }}>
-                  Approved Evidence ({activeCase.evidence.length} lines · source: {activeCase.source})
+              <div
+                style={{
+                  display: "grid",
+                  gap: 10,
+                  borderTop: "1px solid var(--hairline)",
+                  paddingTop: 14,
+                }}
+              >
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-muted)" }}>
+                  Your passage ({activeCase.evidence.length} short lines)
                 </div>
                 <div className="evidence-list">
                   {activeCase.evidence.map((line) => (
@@ -642,10 +721,10 @@ export function Workbench({
                   <div style={{ display: "grid", gap: 8 }}>
                     <textarea
                       className="wb-textarea"
-                      style={{ minHeight: 72 }}
+                      style={{ minHeight: 70 }}
                       value={evidenceEdit}
                       onChange={(e) => setEvidenceEdit(e.target.value)}
-                      aria-label="Edit approved evidence text"
+                      aria-label="Edit passage text"
                     />
                     <button
                       type="button"
@@ -660,11 +739,11 @@ export function Workbench({
                             evidenceEdit,
                           );
                           onCaseChange(snap);
-                          setBanner({ kind: "info", text: "Evidence saved. Generating charge…" });
+                          setBanner({ kind: "info", text: "Saved. Preparing one question for you…" });
                         })
                       }
                     >
-                      Confirm evidence &amp; generate charge →
+                      Save passage &amp; get question →
                     </button>
                   </div>
                 )}
@@ -673,21 +752,45 @@ export function Workbench({
           </div>
         )}
 
-        {/* CHARGE */}
-        {activeTab === "charge" && (
+        {/* QUESTION */}
+        {activeTab === "question" && (
           <div style={{ display: "grid", gap: 16 }}>
-            {!activeCase && (
-              <p style={{ color: "var(--ink-muted)" }}>Open a starter card or paste a passage first.</p>
+            {!activeCase && previewStarter && (
+              <>
+                <div className="quote-callout">{previewStarter.text}</div>
+                <div style={{ fontFamily: "var(--font-serif)", fontSize: 25, lineHeight: 1.32 }}>
+                  {previewStarter.question}
+                </div>
+                <p style={{ margin: 0, fontSize: 13.5, color: "var(--ink-muted)" }}>
+                  Think about how you’d answer using the exact sentences above. Connect the reading
+                  service whenever you’re ready for feedback.
+                </p>
+              </>
             )}
+
+            {!activeCase && !previewStarter && (
+              <p style={{ color: "var(--ink-muted)" }}>
+                Choose a starter card or paste a passage first, and your question will appear here.
+              </p>
+            )}
+
             {activeCase?.phase === "charging" && (
-              <div className="wb-alert info">Prosecutor is framing one fair question…</div>
+              <div className="wb-alert info">Reading carefully to ask one fair question…</div>
             )}
+
             {activeCase?.charge && (
               <>
                 {activeCase.charge.quote && (
                   <div className="quote-callout">
-                    <div style={{ fontSize: 11, fontStyle: "normal", color: "var(--crimson)", marginBottom: 4 }}>
-                      Pinned {activeCase.charge.line_id}
+                    <div
+                      style={{
+                        fontSize: 11,
+                        fontStyle: "normal",
+                        color: "var(--crimson)",
+                        marginBottom: 4,
+                      }}
+                    >
+                      From line {activeCase.charge.line_id}
                     </div>
                     “{activeCase.charge.quote}”
                   </div>
@@ -697,13 +800,24 @@ export function Workbench({
                 </div>
 
                 {activeCase.allowed_actions.includes("charge") && (
-                  <div style={{ display: "grid", gap: 10, padding: 14, borderRadius: 12, background: "var(--bg-paper)" }}>
+                  <div
+                    style={{
+                      display: "grid",
+                      gap: 10,
+                      padding: 14,
+                      borderRadius: 12,
+                      background: "var(--bg-paper)",
+                    }}
+                  >
+                    <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+                      Want to focus on a different line or rephrase the question?
+                    </div>
                     <div className="wb-row">
                       {activeCase.mode !== "reflection" && (
                         <select
-                          aria-label="Pinned line"
+                          aria-label="Choose line"
                           className="wb-select"
-                          style={{ width: 110 }}
+                          style={{ width: 96 }}
                           value={chargeLineId}
                           onChange={(e) => setChargeLineId(e.target.value)}
                         >
@@ -719,7 +833,7 @@ export function Workbench({
                         style={{ flex: 1 }}
                         value={chargeQuestion}
                         onChange={(e) => setChargeQuestion(e.target.value)}
-                        aria-label="Amend charge question"
+                        aria-label="Edit question"
                       />
                       <button
                         type="button"
@@ -737,7 +851,7 @@ export function Workbench({
                           })
                         }
                       >
-                        Amend
+                        Update
                       </button>
                     </div>
                   </div>
@@ -753,16 +867,20 @@ export function Workbench({
                         void runAction(async () => {
                           const snap = await api.lockCharge(activeCase.id, activeCase.version);
                           onCaseChange(snap);
-                          onTabChange("defence");
+                          onTabChange("answer");
                         })
                       }
                     >
-                      Lock question for voice/typed defence →
+                      Answer by voice or typing →
                     </button>
                   )}
-                  {["awaiting_defence", "transcribing", "transcript_review", "judging", "decided"].includes(
-                    activeCase.phase,
-                  ) && (
+                  {[
+                    "awaiting_defence",
+                    "transcribing",
+                    "transcript_review",
+                    "judging",
+                    "decided",
+                  ].includes(activeCase.phase) && (
                     <>
                       <button
                         type="button"
@@ -771,8 +889,8 @@ export function Workbench({
                         onClick={() => void playMedia("charge")}
                       >
                         {activeCase.media.charge === "pending"
-                          ? "Synthesizing…"
-                          : "Play charge audio (on demand)"}
+                          ? "Preparing audio…"
+                          : "Listen to question"}
                       </button>
                       {activeCase.media.charge === "ready" && !audioUrls.charge && (
                         <button
@@ -780,7 +898,7 @@ export function Workbench({
                           className="btn-pill btn-ghost btn-sm"
                           onClick={() => void fetchReadyAudio("charge")}
                         >
-                          Load WAV
+                          Play audio
                         </button>
                       )}
                       {audioUrls.charge && (
@@ -791,14 +909,24 @@ export function Workbench({
                 </div>
 
                 {activeCase.allowed_actions.includes("answer") && (
-                  <div style={{ display: "grid", gap: 10, borderTop: "1px solid var(--hairline)", paddingTop: 14 }}>
-                    <label htmlFor="wb-quick-ans" style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-muted)" }}>
-                      Quick typed defence (locks question &amp; submits immediately)
+                  <div
+                    style={{
+                      display: "grid",
+                      gap: 10,
+                      borderTop: "1px solid var(--hairline)",
+                      paddingTop: 14,
+                    }}
+                  >
+                    <label
+                      htmlFor="wb-quick-ans"
+                      style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-muted)" }}
+                    >
+                      Or write your answer right here
                     </label>
                     <textarea
                       id="wb-quick-ans"
                       className="wb-textarea"
-                      placeholder="Write your grounded answer referencing the passage lines or a testable experiment…"
+                      placeholder="Explain your answer in your own words…"
                       value={defenceText}
                       onChange={(e) => setDefenceText(e.target.value)}
                     />
@@ -810,7 +938,7 @@ export function Workbench({
                             checked={reactionConsent}
                             onChange={(e) => setReactionConsent(e.target.checked)}
                           />
-                          Optional Prism relevance check
+                          Also check if my answer stayed on topic
                         </label>
                       )}
                       <button
@@ -827,11 +955,11 @@ export function Workbench({
                             );
                             onCaseChange(snap);
                             setDefenceText("");
-                            onTabChange("verdict");
+                            onTabChange("feedback");
                           })
                         }
                       >
-                        Submit final answer →
+                        Get feedback →
                       </button>
                     </div>
                   </div>
@@ -841,14 +969,16 @@ export function Workbench({
           </div>
         )}
 
-        {/* DEFENCE */}
-        {activeTab === "defence" && (
+        {/* ANSWER */}
+        {activeTab === "answer" && (
           <div style={{ display: "grid", gap: 16 }}>
             {!activeCase && (
-              <p style={{ color: "var(--ink-muted)" }}>Start a case and lock its question first.</p>
+              <p style={{ color: "var(--ink-muted)" }}>
+                Pick a question first, then record a short voice note or type your answer here.
+              </p>
             )}
             {activeCase?.phase === "transcribing" && (
-              <div className="wb-alert info">Transcribing your voice note with Saaras v4…</div>
+              <div className="wb-alert info">Turning your voice note into text…</div>
             )}
             {activeCase && activeCase.allowed_actions.includes("defences") && (
               <div style={{ display: "grid", gap: 12 }}>
@@ -856,18 +986,20 @@ export function Workbench({
                   <button
                     type="button"
                     className={`btn-pill ${recording ? "btn-crimson" : "btn-dark"}`}
-                    onClick={() => (recording ? stopRecording() : void startRecording())}
+                    onClick={() => (recording ? recorderRef.current?.stop() : void startRecording())}
                     disabled={busy}
                   >
-                    {recording ? `Stop recording (${recordSeconds}s / 29s)` : "Record voice defence (<29s)"}
+                    {recording
+                      ? `Stop recording (${recordSeconds}s / 29s)`
+                      : "Record a short answer"}
                   </button>
-                  <span style={{ fontSize: 12, color: "var(--ink-faint)" }}>
-                    Or type below — zero STT credits used.
+                  <span style={{ fontSize: 12.5, color: "var(--ink-faint)" }}>
+                    Up to 29 seconds, or type below.
                   </span>
                 </div>
                 <textarea
                   className="wb-textarea"
-                  placeholder="Type your defence instead of speaking…"
+                  placeholder="Type your answer in English, Hindi, or Hinglish…"
                   value={defenceText}
                   onChange={(e) => setDefenceText(e.target.value)}
                 />
@@ -888,15 +1020,25 @@ export function Workbench({
                     })
                   }
                 >
-                  Review typed transcript →
+                  Review my answer →
                 </button>
               </div>
             )}
 
             {activeCase?.phase === "transcript_review" && (
-              <div style={{ display: "grid", gap: 10, borderTop: "1px solid var(--hairline)", paddingTop: 14 }}>
-                <label htmlFor="wb-tr" style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-muted)" }}>
-                  Review &amp; edit transcript before judging
+              <div
+                style={{
+                  display: "grid",
+                  gap: 10,
+                  borderTop: "1px solid var(--hairline)",
+                  paddingTop: 14,
+                }}
+              >
+                <label
+                  htmlFor="wb-tr"
+                  style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-muted)" }}
+                >
+                  Make any quick fixes before we read your answer
                 </label>
                 <textarea
                   id="wb-tr"
@@ -912,7 +1054,7 @@ export function Workbench({
                         checked={reactionConsent}
                         onChange={(e) => setReactionConsent(e.target.checked)}
                       />
-                      Optional Prism reaction
+                      Also check if I stayed on topic
                     </label>
                   )}
                   <button
@@ -928,11 +1070,11 @@ export function Workbench({
                           reactionConsent,
                         );
                         onCaseChange(snap);
-                        onTabChange("verdict");
+                        onTabChange("feedback");
                       })
                     }
                   >
-                    Confirm &amp; send to Judge →
+                    Submit &amp; see feedback →
                   </button>
                 </div>
               </div>
@@ -940,33 +1082,50 @@ export function Workbench({
           </div>
         )}
 
-        {/* VERDICT */}
-        {activeTab === "verdict" && (
+        {/* FEEDBACK */}
+        {activeTab === "feedback" && (
           <div style={{ display: "grid", gap: 16 }}>
             {!activeCase && (
-              <p style={{ color: "var(--ink-muted)" }}>Your rubric verdict will appear here.</p>
+              <p style={{ color: "var(--ink-muted)" }}>
+                Once you share an answer, clear feedback and your next step will appear here.
+              </p>
             )}
             {activeCase?.phase === "judging" && (
-              <div className="wb-alert info">Judge is grading your defence against the rubric…</div>
+              <div className="wb-alert info">Reading your answer carefully…</div>
             )}
             {activeCase?.verdict && (
               <>
                 <div className="wb-row" style={{ justifyContent: "space-between" }}>
-                  <span style={{ fontSize: 12, color: "var(--ink-faint)", textTransform: "uppercase", letterSpacing: "0.1em" }}>
-                    Rubric: {activeCase.verdict.rubric}
+                  <span
+                    style={{
+                      fontSize: 12,
+                      color: "var(--ink-faint)",
+                      letterSpacing: "0.06em",
+                      textTransform: "uppercase",
+                    }}
+                  >
+                    {activeCase.verdict.rubric === "reflection_v1"
+                      ? "Personal reflection"
+                      : "Passage check"}
                   </span>
                   {activeCase.reaction && (
-                    <span className="wb-phase-pill neutral">Prism: {activeCase.reaction}</span>
+                    <span className="wb-phase-pill neutral">
+                      {activeCase.reaction === "addressed"
+                        ? "Stayed on topic"
+                        : "Could be more direct"}
+                    </span>
                   )}
                 </div>
 
                 <div className="verdict-grid">
                   <div className="score-tile">
-                    <span>Relevance</span>
+                    <span>Focus</span>
                     <strong>{activeCase.verdict.relevance}/4</strong>
                   </div>
                   <div className="score-tile">
-                    <span>{activeCase.verdict.rubric === "reflection_v1" ? "Specificity" : "Evidence"}</span>
+                    <span>
+                      {activeCase.verdict.rubric === "reflection_v1" ? "Concrete" : "Details"}
+                    </span>
                     <strong>
                       {activeCase.verdict.rubric === "reflection_v1"
                         ? activeCase.verdict.specificity
@@ -986,22 +1145,31 @@ export function Workbench({
 
                 <div style={{ display: "grid", gap: 10, fontSize: 14 }}>
                   <div>
-                    <strong>Strength:</strong> {activeCase.verdict.strength}
+                    <strong>What worked well:</strong> {activeCase.verdict.strength}
                   </div>
                   {activeCase.verdict.missed_quote && (
                     <div className="quote-callout">
-                      <div style={{ fontSize: 11, fontStyle: "normal", color: "var(--crimson)", marginBottom: 4 }}>
-                        Missed line ({activeCase.verdict.missed_id})
+                      <div
+                        style={{
+                          fontSize: 11,
+                          fontStyle: "normal",
+                          color: "var(--crimson)",
+                          marginBottom: 4,
+                        }}
+                      >
+                        One line you missed ({activeCase.verdict.missed_id})
                       </div>
                       “{activeCase.verdict.missed_quote}”
                     </div>
                   )}
                   <div>
-                    <strong>Feedback:</strong> {activeCase.verdict.feedback}
+                    <strong>Suggestion:</strong> {activeCase.verdict.feedback}
                   </div>
                   <div>
                     <strong>
-                      {activeCase.verdict.rubric === "reflection_v1" ? "Next experiment:" : "Next read:"}
+                      {activeCase.verdict.rubric === "reflection_v1"
+                        ? "Try this next:"
+                        : "What to look for next:"}
                     </strong>{" "}
                     {activeCase.verdict.next_read}
                   </div>
@@ -1015,8 +1183,8 @@ export function Workbench({
                     onClick={() => void playMedia("verdict")}
                   >
                     {activeCase.media.verdict === "pending"
-                      ? "Synthesizing verdict…"
-                      : "Listen to verdict (on demand)"}
+                      ? "Preparing audio…"
+                      : "Listen to feedback"}
                   </button>
                   {activeCase.media.verdict === "ready" && !audioUrls.verdict && (
                     <button
@@ -1024,7 +1192,7 @@ export function Workbench({
                       className="btn-pill btn-ghost btn-sm"
                       onClick={() => void fetchReadyAudio("verdict")}
                     >
-                      Load WAV
+                      Play audio
                     </button>
                   )}
                   {audioUrls.verdict && (
@@ -1049,27 +1217,39 @@ export function Workbench({
                       })
                     }
                   >
-                    Translate / romanize caption
+                    {activeCase.court_locale === "en-IN" ? "Read in Hinglish" : "Read in English"}
                   </button>
                 </div>
 
                 {activeCase.captions.map((c, idx) => (
-                  <div key={`${c.kind}-${c.target_locale}-${c.romanize}-${idx}`} className="caption-box">
+                  <div
+                    key={`${c.kind}-${c.target_locale}-${c.romanize}-${idx}`}
+                    className="caption-box"
+                  >
                     <strong>
-                      {c.kind} · {c.target_locale} {c.romanize ? "(Roman)" : ""} [{c.status}]:
+                      {c.target_locale === "hi-IN"
+                        ? c.romanize
+                          ? "Hinglish"
+                          : "हिन्दी"
+                        : "English"}
+                      :
                     </strong>{" "}
-                    {c.text ?? "Preparing…"}
+                    {c.text ?? "Preparing translation…"}
                   </div>
                 ))}
 
                 {activeCase.next_due_at && (
                   <div style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>
-                    Optional appeal review due: <strong>{activeCase.next_due_at}</strong>{" "}
-                    {activeCase.is_due ? "(Due now)" : "(Upcoming)"}
+                    Suggested revisit:{" "}
+                    <strong>{new Date(activeCase.next_due_at).toLocaleDateString()}</strong>{" "}
+                    {activeCase.is_due ? "(Ready now)" : "(Coming up)"}
                   </div>
                 )}
 
-                <div className="wb-row" style={{ borderTop: "1px solid var(--hairline)", paddingTop: 14 }}>
+                <div
+                  className="wb-row"
+                  style={{ borderTop: "1px solid var(--hairline)", paddingTop: 14 }}
+                >
                   {activeCase.allowed_actions.includes("advance") && (
                     <button
                       type="button"
@@ -1082,7 +1262,7 @@ export function Workbench({
                         })
                       }
                     >
-                      Advance demo clock to due date
+                      Skip ahead to revisit day
                     </button>
                   )}
                   {activeCase.allowed_actions.includes("appeals") && (
@@ -1090,8 +1270,8 @@ export function Workbench({
                       {activeCase.mode !== "reflection" && (
                         <input
                           className="wb-input"
-                          style={{ maxWidth: 260 }}
-                          placeholder="Optional new passage for appeal…"
+                          style={{ maxWidth: 250 }}
+                          placeholder="Optional new paragraph…"
                           value={appealText}
                           onChange={(e) => setAppealText(e.target.value)}
                         />
@@ -1109,11 +1289,11 @@ export function Workbench({
                             );
                             onCaseChange(snap);
                             setAppealText("");
-                            onTabChange(snap.phase === "evidence_review" ? "passage" : "charge");
+                            onTabChange(snap.phase === "evidence_review" ? "passage" : "question");
                           })
                         }
                       >
-                        Start appeal round {activeCase.round + 1} →
+                        Try round {activeCase.round + 2} →
                       </button>
                     </>
                   )}
@@ -1126,71 +1306,88 @@ export function Workbench({
         {/* HISTORY */}
         {activeTab === "history" && (
           <div style={{ display: "grid", gap: 14 }}>
-            <div className="wb-row" style={{ justifyContent: "space-between" }}>
-              <label className="wb-checkbox">
-                <input
-                  type="checkbox"
-                  checked={dueOnly}
-                  onChange={(e) => setDueOnly(e.target.checked)}
-                />
-                Show due for appeal only
-              </label>
-              <button
-                type="button"
-                className="btn-pill btn-ghost btn-sm"
-                onClick={() => void refreshHistory()}
-              >
-                Refresh
-              </button>
-            </div>
-            {cases.length === 0 ? (
+            {!backendConnected ? (
               <p style={{ color: "var(--ink-muted)", fontSize: 14 }}>
-                No saved cases in this anonymous session yet.
+                Your saved readings will appear here once the reading service is connected. Nothing
+                is shared publicly.
               </p>
             ) : (
-              <div className="history-list">
-                {cases.map((item) => (
-                  <div key={item.id} className="history-row">
-                    <div>
-                      <strong>
-                        {item.mode} · {item.source} · R{item.round}
-                      </strong>
-                      <div style={{ fontSize: 11.5, color: "var(--ink-faint)" }}>
-                        {item.phase} {item.is_due ? "· Due for appeal" : ""}
+              <>
+                <div className="wb-row" style={{ justifyContent: "space-between" }}>
+                  <label className="wb-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={dueOnly}
+                      onChange={(e) => setDueOnly(e.target.checked)}
+                    />
+                    Ready to revisit only
+                  </label>
+                  <button
+                    type="button"
+                    className="btn-pill btn-ghost btn-sm"
+                    onClick={() => void refreshHistory()}
+                  >
+                    Refresh
+                  </button>
+                </div>
+                {cases.length === 0 ? (
+                  <p style={{ color: "var(--ink-muted)", fontSize: 14 }}>
+                    No readings saved yet. Start with any free card above!
+                  </p>
+                ) : (
+                  <div className="history-list">
+                    {cases.map((item) => (
+                      <div key={item.id} className="history-row">
+                        <div>
+                          <strong>
+                            {item.mode === "reflection"
+                              ? "Personal note"
+                              : item.mode === "fiction"
+                                ? "Story"
+                                : "Article"}{" "}
+                            · Round {item.round + 1}
+                          </strong>
+                          <div style={{ fontSize: 11.5, color: "var(--ink-faint)" }}>
+                            {friendlyPhase(item.phase as CaseSnapshot["phase"])}
+                            {item.is_due ? " · Ready to revisit" : ""}
+                          </div>
+                        </div>
+                        <div className="wb-row">
+                          <button
+                            type="button"
+                            className="btn-pill btn-ghost btn-sm"
+                            onClick={() =>
+                              void runAction(async () => {
+                                const snap = await api.getCase(item.id);
+                                onCaseChange(snap);
+                                onTabChange(
+                                  snap.verdict ? "feedback" : snap.charge ? "question" : "passage",
+                                );
+                              })
+                            }
+                          >
+                            Open
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-pill btn-ghost btn-sm"
+                            style={{ color: "var(--crimson)" }}
+                            onClick={() =>
+                              void runAction(async () => {
+                                await api.deleteSeries(item.series_id);
+                                if (activeCase?.series_id === item.series_id) onCaseChange(null);
+                                await refreshHistory();
+                              })
+                            }
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                    <div className="wb-row">
-                      <button
-                        type="button"
-                        className="btn-pill btn-ghost btn-sm"
-                        onClick={() =>
-                          void runAction(async () => {
-                            const snap = await api.getCase(item.id);
-                            onCaseChange(snap);
-                            onTabChange(snap.verdict ? "verdict" : snap.charge ? "charge" : "passage");
-                          })
-                        }
-                      >
-                        Open
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-pill btn-ghost btn-sm"
-                        style={{ color: "var(--crimson)" }}
-                        onClick={() =>
-                          void runAction(async () => {
-                            await api.deleteSeries(item.series_id);
-                            if (activeCase?.series_id === item.series_id) onCaseChange(null);
-                            await refreshHistory();
-                          })
-                        }
-                      >
-                        Delete
-                      </button>
-                    </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                )}
+              </>
             )}
           </div>
         )}
