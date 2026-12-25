@@ -50,8 +50,8 @@ class Settings(BaseSettings):
     TRUSTED_PROXIES: str = ""
     PROSECUTOR_MODEL: str = "sarvam-105b-conversations"
     JUDGE_MODEL: str = "sarvam-105b"
-    JUDGE_REASONING_EFFORT: Literal["low", "medium", "high", "none"] = "low"
-    JUDGE_MAX_TOKENS: int = Field(default=2048, ge=128, le=8192)
+    JUDGE_REASONING_EFFORT: Literal["low", "medium", "high", "none"] = "none"
+    JUDGE_MAX_TOKENS: int = Field(default=1024, ge=128, le=8192)
     PROSECUTOR_MAX_TOKENS: int = Field(default=320, ge=64, le=2048)
     PARSE_MODEL: str = "sarvam-vision-v1"
     STT_MODEL: str = "saaras:v4"

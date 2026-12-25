@@ -1,4 +1,5 @@
 """A private, offline reading exercise. No model, storage or network required."""
+
 import argparse
 import json
 import random

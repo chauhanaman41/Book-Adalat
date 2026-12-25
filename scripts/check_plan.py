@@ -1,4 +1,5 @@
 """Offline handoff consistency checks. No application or provider calls."""
+
 import json
 import re
 from pathlib import Path
@@ -19,15 +20,24 @@ for path in ["README.md", "AGENTS.md", "prompts/README.md", "docs/STATUS.md"]:
     require(read(path).strip(), path)
 for link in re.findall(r"\]\(([^)]+)\)", read("README.md")):
     require((ROOT / link.replace("%20", " ")).is_file(), link)
-for folder in "api domain services providers/fake providers/sarvam storage worker".split():
+for folder in [
+    "api",
+    "domain",
+    "services",
+    "providers/fake",
+    "providers/sarvam",
+    "storage",
+    "worker",
+]:
     require((ROOT / "src/book_adalat" / folder).is_dir(), folder)
-for folder in "unit integration contract e2e fixtures live".split():
+for folder in ["unit", "integration", "contract", "e2e", "fixtures", "live"]:
     require((ROOT / "tests" / folder).is_dir(), folder)
 for i in range(7):
     require(f"## B{i} " in read("docs/BUILD.md"), f"B{i}")
-for sample in [json.loads(read("samples/trial.json")), json.loads(
-    read("docs/API.md").split("```json")[-1].split("```")[0]
-)]:
+for sample in [
+    json.loads(read("samples/trial.json")),
+    json.loads(read("docs/API.md").split("```json")[-1].split("```")[0]),
+]:
     lines = {row["id"]: row["text"] for row in sample["evidence"]}
     require(len(lines) == len(sample["evidence"]), "duplicate line")
     charge = sample["charge"]

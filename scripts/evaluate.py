@@ -47,33 +47,49 @@ def main(argv: list[str] | None = None) -> int:
     results: list[dict[str, Any]] = []
     for case in defences:
         # Never leak 'min', 'max', or 'focus' to the Judge!
-        jres = providers.judge.grade(
-            mode=Mode(mode_str),
-            subject=None,
-            evidence=evidence,
-            note=None,
-            charge=charge,
-            defence=str(case["text"]),
-            court_locale=court_locale,
-            operation_id=str(uuid.uuid4()),
-            reasoning_effort=settings.JUDGE_REASONING_EFFORT,
-            max_tokens=settings.JUDGE_MAX_TOKENS,
-        )
-        score = jres.verdict.total
         expected_min = int(case["min"])
         expected_max = int(case["max"])
-        results.append(
-            {
-                "id": case["id"],
-                "expected_min": expected_min,
-                "expected_max": expected_max,
-                "score": score,
-                "in_band": expected_min <= score <= expected_max,
-                "rubric": jres.verdict.rubric.value,
-                "missed_id": jres.verdict.missed_id,
-                "usage": jres.usage.to_dict(),
-            }
-        )
+        try:
+            jres = providers.judge.grade(
+                mode=Mode(mode_str),
+                subject=None,
+                evidence=evidence,
+                note=None,
+                charge=charge,
+                defence=str(case["text"]),
+                court_locale=court_locale,
+                operation_id=str(uuid.uuid4()),
+                reasoning_effort=settings.JUDGE_REASONING_EFFORT,
+                max_tokens=settings.JUDGE_MAX_TOKENS,
+            )
+            score = jres.verdict.total
+            results.append(
+                {
+                    "id": case["id"],
+                    "expected_min": expected_min,
+                    "expected_max": expected_max,
+                    "score": score,
+                    "in_band": expected_min <= score <= expected_max,
+                    "rubric": jres.verdict.rubric.value,
+                    "missed_id": jres.verdict.missed_id,
+                    "usage": jres.usage.to_dict(),
+                    "error": None,
+                }
+            )
+        except Exception as exc:
+            results.append(
+                {
+                    "id": case["id"],
+                    "expected_min": expected_min,
+                    "expected_max": expected_max,
+                    "score": None,
+                    "in_band": False,
+                    "rubric": None,
+                    "missed_id": None,
+                    "usage": {},
+                    "error": type(exc).__name__,
+                }
+            )
 
     out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)

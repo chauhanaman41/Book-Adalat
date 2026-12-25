@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
@@ -95,9 +95,9 @@ def create_app(
                 worker.stop(timeout=5.0)
             db.dispose()
 
-    docs_url = None if cfg.is_production else "/docs"
-    redoc_url = None if cfg.is_production else "/redoc"
-    openapi_url = None if cfg.is_production else "/openapi.json"
+    docs_url = None if cfg.is_production else "/api/docs"
+    redoc_url = None if cfg.is_production else "/api/redoc"
+    openapi_url = None if cfg.is_production else "/api/openapi.json"
 
     app = FastAPI(
         title="Book Adalat API",
@@ -178,9 +178,16 @@ def create_app(
     app.include_router(cases.router)
     app.include_router(media.router)
 
-    # Optionally serve built static frontend when present at web/dist.
-    dist_dir = Path(__file__).resolve().parents[3] / "web" / "dist"
+    # Optionally serve built static frontend when present at web/dist, with SPA fallback.
+    dist_dir = Path(__file__).resolve().parents[2] / "web" / "dist"
     if dist_dir.is_dir():
+        index_html = dist_dir / "index.html"
+        for spa_route in ("/quest", "/app", "/docs"):
+
+            @app.get(spa_route, include_in_schema=False)
+            def _spa_page() -> FileResponse:
+                return FileResponse(index_html)
+
         app.mount("/", StaticFiles(directory=str(dist_dir), html=True), name="frontend")
 
     return app

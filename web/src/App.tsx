@@ -8,8 +8,12 @@ import {
   PendantLampSvg,
   TeacupSvg,
 } from "./components/Icons.tsx";
+import { GITHUB_URL, NavBar, type AppRoute } from "./components/NavBar.tsx";
 import { Workbench, type WorkbenchTab } from "./components/Workbench.tsx";
 import { FALLBACK_STARTERS } from "./data/starters.ts";
+import { DocsPage } from "./pages/DocsPage.tsx";
+import { QuestPage } from "./pages/QuestPage.tsx";
+import { ReadingRoomPage } from "./pages/ReadingRoomPage.tsx";
 
 const HERO_PROSE_LEAD =
   "A town made buses free on Fridays. Friday ridership doubled right away. ";
@@ -176,6 +180,13 @@ const FAQS = [
   },
 ];
 
+function parseRoute(pathname: string): AppRoute {
+  if (pathname === "/quest" || pathname.startsWith("/quest/")) return "/quest";
+  if (pathname === "/app" || pathname.startsWith("/app/")) return "/app";
+  if (pathname === "/docs" || pathname.startsWith("/docs/")) return "/docs";
+  return "/";
+}
+
 function WalkthroughPreview({ step, onTryLive }: { step: number; onTryLive: () => void }) {
   return (
     <div className="preview-card" aria-live="polite">
@@ -329,7 +340,7 @@ function WalkthroughPreview({ step, onTryLive }: { step: number; onTryLive: () =
         )}
 
         <div style={{ fontSize: 12, color: "var(--ink-faint)", textAlign: "right" }}>
-          {step < 3 ? "Keep scrolling to see the next step ↓" : "Ready? Open the interactive binder above ↑"}
+          {step < 3 ? "Keep scrolling to see the next step ↓" : "Ready? Try the reading binder ↑"}
         </div>
       </div>
     </div>
@@ -337,9 +348,7 @@ function WalkthroughPreview({ step, onTryLive }: { step: number; onTryLive: () =
 }
 
 export default function App() {
-  const [scrolled, setScrolled] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [route, setRoute] = useState<AppRoute>(() => parseRoute(window.location.pathname));
 
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [backendConnected, setBackendConnected] = useState(false);
@@ -358,38 +367,41 @@ export default function App() {
   const [typedLen, setTypedLen] = useState(0);
   const [toastIdx, setToastIdx] = useState(0);
 
-  // Navbar hairline & close dropdown on scroll.
+  // History API navigation
   useEffect(() => {
-    const onScroll = () => {
-      setScrolled(window.scrollY > 18);
-      if (menuOpen) setMenuOpen(false);
+    const onPop = () => {
+      setRoute(parseRoute(window.location.pathname));
     };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [menuOpen]);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
-  // Close dropdown on outside click or Escape.
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onClick = (ev: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(ev.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onClick);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onClick);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [menuOpen]);
+  function navigate(to: AppRoute, hash?: string) {
+    const targetUrl = hash ? `${to}#${hash}` : to;
+    if (window.location.pathname + window.location.hash !== targetUrl) {
+      window.history.pushState({}, "", targetUrl);
+    }
+    setRoute(to);
+    if (hash) {
+      window.setTimeout(() => {
+        document.getElementById(hash)?.scrollIntoView({ behavior: "smooth" });
+      }, 60);
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
 
-  // Scroll-driven walkthrough: advances 01 -> 02 -> 03 -> 04 smoothly as user scrolls!
+  // Update document title cleanly per page
   useEffect(() => {
-    if (showInteractive) return;
+    if (route === "/quest") document.title = "Setup Quest — Book Adalat";
+    else if (route === "/app") document.title = "Reading Room — Book Adalat";
+    else if (route === "/docs") document.title = "Docs — Book Adalat";
+    else document.title = "Book Adalat — Put one idea on trial";
+  }, [route]);
+
+  // Scroll-driven walkthrough on home page
+  useEffect(() => {
+    if (route !== "/" || showInteractive) return;
     const nodes = stepRefs.current.filter((n): n is HTMLDivElement => n !== null);
     if (nodes.length === 0) return;
 
@@ -406,9 +418,9 @@ export default function App() {
     );
     nodes.forEach((n) => observer.observe(n));
     return () => observer.disconnect();
-  }, [showInteractive]);
+  }, [route, showInteractive]);
 
-  // Quietly connect to backend if available; fall back to clean preview copy (no scary errors!).
+  // Connect quietly to backend when available; zero alarming errors when offline
   useEffect(() => {
     api
       .bootstrap()
@@ -423,18 +435,16 @@ export default function App() {
       .listStarters()
       .then((items) => {
         if (items.length > 0) {
-          // Keep friendly card titles from fallback metadata when matching IDs.
           const titleMap = new Map(FALLBACK_STARTERS.map((s) => [s.id, s.title]));
           setStarters(items.map((item) => ({ ...item, title: titleMap.get(item.id) })));
         }
       })
-      .catch(() => {
-        // Keep safe public preview cards without worked answers.
-      });
+      .catch(() => {});
   }, []);
 
-  // Hero typewriter prose reveal.
+  // Hero typewriter reveal
   useEffect(() => {
+    if (route !== "/") return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduced) {
       setTypedLen(HERO_PROSE_LEAD.length);
@@ -450,15 +460,16 @@ export default function App() {
       });
     }, 34);
     return () => window.clearInterval(id);
-  }, []);
+  }, [route]);
 
-  // Cycling ivory toast card beneath hero page.
+  // Cycling hero toast
   useEffect(() => {
+    if (route !== "/") return;
     const id = window.setInterval(() => {
       setToastIdx((prev) => (prev + 1) % TOAST_ITEMS.length);
     }, 3400);
     return () => window.clearInterval(id);
-  }, []);
+  }, [route]);
 
   function openBinder(tab: WorkbenchTab = "passage") {
     setShowInteractive(true);
@@ -483,15 +494,15 @@ export default function App() {
         const snap = await api.createQuick({ court_locale: card?.locale ?? "en-IN" });
         setPreviewStarter(null);
         setActiveCase(snap);
-        openBinder("question");
+        navigate("/app");
         return;
       } catch {
-        // Fall through to calm preview in binder.
+        // Fall through to preview card in reading room.
       }
     }
     setActiveCase(null);
     setPreviewStarter(card ?? starters[0]);
-    openBinder("question");
+    navigate("/app");
   }
 
   async function launchFooterNote(e: React.FormEvent) {
@@ -499,8 +510,7 @@ export default function App() {
     setFooterNotice(null);
     if (!footerNote.trim()) return;
     if (!backendConnected) {
-      openBinder("passage");
-      setFooterNote("");
+      setFooterNotice("Follow the Setup Quest to connect your laptop server and score personal notes.");
       return;
     }
     try {
@@ -508,7 +518,7 @@ export default function App() {
       setPreviewStarter(null);
       setActiveCase(snap);
       setFooterNote("");
-      openBinder(snap.phase === "charge_review" ? "question" : "passage");
+      navigate("/app");
     } catch {
       setFooterNotice("Please connect the reading service to start feedback on your own note.");
     }
@@ -523,490 +533,452 @@ export default function App() {
 
   return (
     <>
-      <header className={`site-header ${scrolled ? "scrolled" : ""}`}>
-        <div className="container nav-inner">
-          <a href="#top" className="brand">
-            <LogoMark size={24} />
-            <span>Book Adalat</span>
-          </a>
+      <NavBar route={route} onNavigate={navigate} />
 
-          <nav className="nav-links" aria-label="Main navigation">
-            <a href="#starters">Free Cards</a>
-            <a href="#workbench">How It Works</a>
-            <a href="#shelf">How We Help</a>
-            <button type="button" className="link-subtle" onClick={() => openBinder("history")}>
-              My Notes
-            </button>
-            <div className="nav-dropdown" ref={menuRef}>
-              <button
-                type="button"
-                className="nav-dropdown-btn"
-                aria-expanded={menuOpen}
-                onClick={() => setMenuOpen((o) => !o)}
-              >
-                Extras ▾
-              </button>
-              {menuOpen && (
-                <div className="nav-menu">
-                  <div className="nav-menu-heading">A reader’s toolkit</div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void launchStarterCard();
-                    }}
-                  >
-                    <strong>Starter cards</strong>
-                    <span>Short passages ready to read</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      openBinder("passage");
-                    }}
-                  >
-                    <strong>Paste text or photo</strong>
-                    <span>Bring your own page or note</span>
-                  </button>
-                  <a href="#faq" onClick={() => setMenuOpen(false)}>
-                    <strong>Common questions</strong>
-                    <span>Privacy, voice notes &amp; languages</span>
-                  </a>
-                </div>
-              )}
-            </div>
-          </nav>
+      {route === "/quest" && <QuestPage onNavigate={navigate} />}
 
-          <div className="nav-actions">
-            <button type="button" className="link-subtle" onClick={() => openBinder("history")}>
-              History
-            </button>
-            <button
-              type="button"
-              className="btn-pill btn-dark btn-sm"
-              onClick={() => void launchStarterCard()}
-            >
-              Start reading →
-            </button>
-          </div>
-        </div>
-      </header>
+      {route === "/docs" && <DocsPage onNavigate={navigate} />}
 
-      <main id="top">
-        {/* Hero */}
-        <section className="hero">
-          <div className="container">
-            <div className="hero-grid">
-              <div>
-                <div className="eyebrow">for curious readers</div>
-                <h1 className="display-serif hero-title">
-                  Put one idea
-                  <br />
-                  on <em>trial.</em>
-                </h1>
-                <p className="hero-sub">
-                  A calm reading space for English and Hindi passages, stories, and personal notes.
-                  Read one short piece, answer one fair question, and see exactly what holds up.
-                </p>
-                <div className="hero-ctas">
-                  <button
-                    type="button"
-                    className="btn-pill btn-dark"
-                    onClick={() => void launchStarterCard()}
-                  >
-                    Try a free card →
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-pill btn-ghost"
-                    onClick={() => openBinder("passage")}
-                  >
-                    Bring your own note
-                  </button>
-                </div>
-                <div className="hero-note-line">
-                  <span
-                    className={`mode-dot ${
-                      backendConnected && capabilities?.provider_mode === "live" ? "live" : ""
-                    }`}
-                  />
-                  <span>
-                    {backendConnected
-                      ? capabilities?.provider_mode === "live"
-                        ? "Live reading coach ready · Audio plays only when you tap Listen"
-                        : "Practice mode ready · Free starter cards need no signup"
-                      : "Browse free starter cards anytime · No signup needed"}
-                  </span>
-                </div>
-              </div>
+      {route === "/app" && (
+        <ReadingRoomPage
+          capabilities={capabilities}
+          backendConnected={backendConnected}
+          starters={starters}
+          activeCase={activeCase}
+          previewStarter={previewStarter}
+          onCaseChange={setActiveCase}
+          onSelectStarter={(card) => {
+            setActiveCase(null);
+            setPreviewStarter(card);
+          }}
+          onClearPreview={() => setPreviewStarter(null)}
+          onNavigate={navigate}
+        />
+      )}
 
-              <div className="hero-stage">
-                <div className="hero-page">
-                  <div className="hero-page-meta">Card One · Example</div>
-                  <h2 className="hero-page-title">Free Fridays</h2>
-                  <p className="hero-prose">
-                    <span className="drop-cap">{firstChar}</span>
-                    {restLead}
-                    {doneTyping && <span className="pinned-phrase">{HERO_PROSE_PINNED}</span>}
-                    {!doneTyping && <span className="cursor-blink" aria-hidden="true" />}
-                  </p>
-                </div>
-
-                <div className="margin-note" aria-hidden="true">
-                  <span>wait — the bridge closed too?</span>
-                  <MarginArrow />
-                </div>
-
-                <div className="hero-toast" role="status" aria-live="polite">
-                  <span className="toast-avatar">{currentToast.initial}</span>
-                  <div className="toast-copy">
-                    <strong>{currentToast.title}</strong>
-                    <span>{currentToast.sub}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="turn-cue-wrap">
-              <button
-                type="button"
-                className="turn-cue"
-                onClick={() =>
-                  document.getElementById("workbench")?.scrollIntoView({ behavior: "smooth" })
-                }
-              >
-                Turn the page
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* Infinite Marquee */}
-        <section className="marquee-band" aria-label="Kinds of reading">
-          <p className="marquee-label">every kind of idea is welcome here</p>
-          <div className="marquee-track">
-            {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((item, idx) => (
-              <span className="marquee-item" key={`${item}-${idx}`}>
-                <span>{item}</span>
-                <span className="marquee-diamond" aria-hidden="true">
-                  ◆
-                </span>
-              </span>
-            ))}
-          </div>
-        </section>
-
-        {/* Scroll-driven Studio Walkthrough + Interactive Binder */}
-        <section className="section" id="workbench">
-          <div className="container">
-            <div className="section-header center">
-              <div className="eyebrow centered">the reading binder</div>
-              <h2 className="display-serif section-title">
-                From one passage to a <em>sharper answer.</em>
-              </h2>
-              <p className="section-sub">
-                Everything you need to examine an idea lives in one quiet place. Keep scrolling to
-                watch a single reading unfold — or switch to your own binder anytime.
-              </p>
-            </div>
-
-            <div className="mode-switch-bar">
-              <span>
-                {showInteractive
-                  ? "Interactive binder open — try any tab below."
-                  : `Step ${activeStep + 1} of 4 · Scroll or click a circle`}
-              </span>
-              <button
-                type="button"
-                className="btn-pill btn-ghost btn-sm"
-                onClick={() => setShowInteractive((v) => !v)}
-              >
-                {showInteractive ? "View scroll walkthrough" : "Open interactive binder →"}
-              </button>
-            </div>
-
-            {showInteractive ? (
-              <Workbench
-                capabilities={capabilities}
-                backendConnected={backendConnected}
-                activeCase={activeCase}
-                previewStarter={previewStarter}
-                onCaseChange={setActiveCase}
-                onClearPreview={() => setPreviewStarter(null)}
-                activeTab={activeTab}
-                onTabChange={setActiveTab}
-                onStepSync={setActiveStep}
-              />
-            ) : (
-              <div className="studio-scroll-zone">
-                <div className="studio-rail-col" aria-hidden="false">
-                  <div className="rail-track">
-                    <div className="rail-line">
-                      <div className="rail-line-fill" style={{ height: `${railFillPct}%` }} />
-                    </div>
-                    {STUDIO_STEPS.map((step, idx) => (
-                      <button
-                        key={step.num}
-                        type="button"
-                        aria-label={`Jump to step ${step.num}: ${step.title}`}
-                        className={`rail-dot ${activeStep === idx ? "active" : activeStep > idx ? "done" : ""}`}
-                        onClick={() => scrollToStep(idx)}
-                      >
-                        {step.num}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="studio-steps-col">
-                  {STUDIO_STEPS.map((step, idx) => (
-                    <div
-                      key={step.num}
-                      ref={(el) => {
-                        stepRefs.current[idx] = el;
-                      }}
-                      data-step-idx={idx}
-                      className={`scroll-step ${activeStep === idx ? "active" : ""}`}
-                      onClick={() => scrollToStep(idx)}
-                    >
-                      <div className="scroll-step-num">Step {step.num}</div>
-                      <h3>{step.title}</h3>
-                      <p>{step.desc}</p>
-                      {activeStep === idx && (
-                        <button
-                          type="button"
-                          className="btn-pill btn-ghost btn-sm"
-                          style={{ alignSelf: "flex-start" }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openBinder(step.tab);
-                          }}
-                        >
-                          Try this step →
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="studio-sticky-col">
-                  <WalkthroughPreview
-                    step={activeStep}
-                    onTryLive={() => openBinder(STUDIO_STEPS[activeStep].tab)}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Interactive Bookshelf */}
-        <section className="section shelf-band" id="shelf">
-          <div className="container">
-            <div className="shelf-header-row">
-              <div className="section-header" style={{ marginBottom: 0 }}>
-                <div className="eyebrow">the whole library</div>
-                <h2 className="display-serif section-title">
-                  Every helper you need, on <em>one shelf.</em>
-                </h2>
-                <p className="section-sub">
-                  Hover or tap any book spine to see how Book Adalat keeps reading calm, fair, and
-                  private.
-                </p>
-              </div>
-              <InkwellSvg />
-            </div>
-
-            <div className="shelf-layout">
-              <div>
-                <div className="shelf-stage">
-                  <div className="book-spines" role="tablist" aria-label="Reading helpers">
-                    {SHELF_BOOKS.map((book, idx) => (
-                      <button
-                        key={book.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={selectedShelf === idx}
-                        className={`spine-btn ${selectedShelf === idx ? "active" : ""}`}
-                        style={{ backgroundColor: book.color, height: book.height }}
-                        onMouseEnter={() => setSelectedShelf(idx)}
-                        onFocus={() => setSelectedShelf(idx)}
-                        onClick={() => setSelectedShelf(idx)}
-                      >
-                        <span className="spine-band" />
-                        <span>{book.spine}</span>
-                        <span className="spine-roman">{book.roman}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <TeacupSvg />
-                </div>
-                <div className="shelf-ledge" />
-              </div>
-
-              <article className="shelf-card" key={currentBook.id} aria-live="polite">
-                <div className="shelf-vol">{currentBook.vol}</div>
-                <h3>{currentBook.title}</h3>
-                <p>{currentBook.desc}</p>
-                <span className="shelf-tag">{currentBook.tag}</span>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        {/* 6-Card Single-Row Fanned Starter Deck */}
-        <section className="section" id="starters">
-          <div className="container">
-            <div className="section-header center">
-              <div className="eyebrow centered">free starter cards</div>
-              <h2 className="display-serif section-title">
-                Starter cards for <em>blank-page days.</em>
-              </h2>
-              <p className="section-sub">
-                No account needed. Pick a short passage, think through the question, and test your
-                reasoning.
-              </p>
-            </div>
-
-            <div className="deck-fan">
-              {starters.slice(0, 6).map((card, idx) => (
-                <button
-                  key={card.id}
-                  type="button"
-                  className="starter-card"
-                  onClick={() => void launchStarterCard(card)}
-                >
+      {route === "/" && (
+        <>
+          <main id="top">
+            {/* Hero */}
+            <section className="hero">
+              <div className="container">
+                <div className="hero-grid">
                   <div>
-                    <div className="starter-meta">NO. {idx + 1}</div>
-                    <h3 className="starter-title">{card.title || `Card ${idx + 1}`}</h3>
-                  </div>
-                  <p className="starter-excerpt">{card.text}</p>
-                  <span className="starter-cta">Try it free →</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 2-Column Editorial FAQ */}
-        <section className="section" id="faq" style={{ paddingTop: 28 }}>
-          <div className="container faq-layout">
-            <div>
-              <div className="eyebrow">before you begin</div>
-              <h2 className="display-serif section-title">
-                Questions,
-                <br />
-                <em>answered.</em>
-              </h2>
-              <p className="section-sub">
-                Everything you might wonder before trying your first reading.
-              </p>
-            </div>
-
-            <div className="faq-list">
-              {FAQS.map((item, idx) => {
-                const open = openFaq === idx;
-                return (
-                  <div className={`faq-item ${open ? "open" : ""}`} key={item.q}>
-                    <button
-                      type="button"
-                      className="faq-trigger"
-                      aria-expanded={open}
-                      onClick={() => setOpenFaq(open ? null : idx)}
-                    >
-                      <span className="faq-num">{String(idx + 1).padStart(2, "0")}</span>
-                      <span className="faq-q">{item.q}</span>
-                      <span className="faq-plus" aria-hidden="true">
-                        {open ? "−" : "+"}
+                    <div className="eyebrow">for curious readers</div>
+                    <h1 className="display-serif hero-title">
+                      Put one idea
+                      <br />
+                      on <em>trial.</em>
+                    </h1>
+                    <p className="hero-sub">
+                      A calm reading space for English and Hindi passages, stories, and personal
+                      notes. Read one short piece, answer one fair question, and see exactly what
+                      holds up.
+                    </p>
+                    <div className="hero-ctas">
+                      <button
+                        type="button"
+                        className="btn-pill btn-dark"
+                        onClick={() => navigate("/quest")}
+                      >
+                        Start reading →
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-pill btn-ghost"
+                        onClick={() => navigate("/app")}
+                      >
+                        Open Reading Room
+                      </button>
+                    </div>
+                    <div className="hero-note-line">
+                      <span
+                        className={`mode-dot ${
+                          backendConnected && capabilities?.provider_mode === "live" ? "live" : ""
+                        }`}
+                      />
+                      <span>
+                        {backendConnected
+                          ? capabilities?.provider_mode === "live"
+                            ? "Live reading coach ready · Audio plays only when you tap Listen"
+                            : "Practice mode ready · Free starter cards need no signup"
+                          : "Browse free starter cards anytime · No signup needed"}
                       </span>
-                    </button>
-                    <div className="faq-panel">
-                      <div className="faq-panel-inner">
-                        <p>{item.a}</p>
+                    </div>
+                  </div>
+
+                  <div className="hero-stage">
+                    <div className="hero-page">
+                      <div className="hero-page-meta">Card One · Example</div>
+                      <h2 className="hero-page-title">Free Fridays</h2>
+                      <p className="hero-prose">
+                        <span className="drop-cap">{firstChar}</span>
+                        {restLead}
+                        {doneTyping && <span className="pinned-phrase">{HERO_PROSE_PINNED}</span>}
+                        {!doneTyping && <span className="cursor-blink" aria-hidden="true" />}
+                      </p>
+                    </div>
+
+                    <div className="margin-note" aria-hidden="true">
+                      <span>wait — the bridge closed too?</span>
+                      <MarginArrow />
+                    </div>
+
+                    <div className="hero-toast" role="status" aria-live="polite">
+                      <span className="toast-avatar">{currentToast.initial}</span>
+                      <div className="toast-copy">
+                        <strong>{currentToast.title}</strong>
+                        <span>{currentToast.sub}</span>
                       </div>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-      </main>
+                </div>
 
-      {/* Nocturnal Spotlight Footer */}
-      <footer className="nocturnal-footer">
-        <div className="container">
-          <div className="footer-spotlight">
-            <CrescentMoonSvg />
-            <PendantLampSvg />
-            <h2 className="footer-headline">
-              Your next reading starts <em>tonight.</em>
-            </h2>
-            <p className="footer-sub">
-              Jot down one idea or claim you want to examine honestly. It stays private to you.
-            </p>
-            <form className="footer-form" onSubmit={(e) => void launchFooterNote(e)}>
-              <input
-                type="text"
-                placeholder="I understand a chapter better after explaining it aloud…"
-                aria-label="Write a personal thought"
-                value={footerNote}
-                onChange={(e) => setFooterNote(e.target.value)}
-              />
-              <button type="submit" className="btn-pill btn-ivory btn-sm">
-                Start reading →
-              </button>
-            </form>
-            {footerNotice && (
-              <p style={{ color: "#f2c4c7", fontSize: 13, marginTop: 14 }}>{footerNotice}</p>
-            )}
-          </div>
-
-          <div className="footer-columns">
-            <div className="footer-col">
-              <div className="brand" style={{ color: "#fffdf8", marginBottom: 10 }}>
-                <LogoMark size={22} />
-                <span>Book Adalat</span>
+                <div className="turn-cue-wrap">
+                  <button
+                    type="button"
+                    className="turn-cue"
+                    onClick={() =>
+                      document.getElementById("workbench")?.scrollIntoView({ behavior: "smooth" })
+                    }
+                  >
+                    Turn the page
+                  </button>
+                </div>
               </div>
-              <p style={{ color: "rgba(246,242,234,0.62)", margin: 0, maxWidth: 260 }}>
-                A calm reading space where one idea meets one fair question.
-              </p>
-            </div>
-            <div className="footer-col">
-              <h4>Practice</h4>
-              <a href="#starters">Free starter cards</a>
-              <button type="button" onClick={() => openBinder("passage")}>
-                Paste a passage
-              </button>
-              <button type="button" onClick={() => openBinder("history")}>
-                My notes
-              </button>
-            </div>
-            <div className="footer-col">
-              <h4>Explore</h4>
-              <a href="#workbench">How it works</a>
-              <a href="#shelf">Every helper</a>
-              <a href="#faq">Common questions</a>
-            </div>
-            <div className="footer-col">
-              <h4>Languages</h4>
-              <span>English</span>
-              <span>हिन्दी</span>
-              <span>Hinglish</span>
-            </div>
-          </div>
+            </section>
 
-          <div className="footer-watermark" aria-hidden="true">
-            Book Adalat
-          </div>
+            {/* Marquee */}
+            <section className="marquee-band" aria-label="Kinds of reading">
+              <p className="marquee-label">every kind of idea is welcome here</p>
+              <div className="marquee-track">
+                {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((item, idx) => (
+                  <span className="marquee-item" key={`${item}-${idx}`}>
+                    <span>{item}</span>
+                    <span className="marquee-diamond" aria-hidden="true">
+                      ◆
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </section>
 
-          <div className="footer-legal">
-            <span>Book Adalat · Quiet reading, clear thinking</span>
-            <span>No ads · No public feed · Audio only when you tap play</span>
-          </div>
-        </div>
-      </footer>
+            {/* Scroll-driven Studio Walkthrough + Interactive Binder */}
+            <section className="section" id="workbench">
+              <div className="container">
+                <div className="section-header center">
+                  <div className="eyebrow centered">the reading binder</div>
+                  <h2 className="display-serif section-title">
+                    From one passage to a <em>sharper answer.</em>
+                  </h2>
+                  <p className="section-sub">
+                    Everything you need to examine an idea lives in one quiet place. Keep scrolling
+                    to watch a single reading unfold — or switch to your own binder anytime.
+                  </p>
+                </div>
+
+                <div className="mode-switch-bar">
+                  <span>
+                    {showInteractive
+                      ? "Interactive binder open — try any tab below."
+                      : `Step ${activeStep + 1} of 4 · Scroll or click a circle`}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-pill btn-ghost btn-sm"
+                    onClick={() => setShowInteractive((v) => !v)}
+                  >
+                    {showInteractive ? "View scroll walkthrough" : "Open interactive binder →"}
+                  </button>
+                </div>
+
+                {showInteractive ? (
+                  <Workbench
+                    capabilities={capabilities}
+                    backendConnected={backendConnected}
+                    activeCase={activeCase}
+                    previewStarter={previewStarter}
+                    onCaseChange={setActiveCase}
+                    onClearPreview={() => setPreviewStarter(null)}
+                    activeTab={activeTab}
+                    onTabChange={setActiveTab}
+                    onStepSync={setActiveStep}
+                  />
+                ) : (
+                  <div className="studio-scroll-zone">
+                    <div className="studio-rail-col">
+                      <div className="rail-track">
+                        <div className="rail-line">
+                          <div className="rail-line-fill" style={{ height: `${railFillPct}%` }} />
+                        </div>
+                        {STUDIO_STEPS.map((step, idx) => (
+                          <button
+                            key={step.num}
+                            type="button"
+                            aria-label={`Jump to step ${step.num}: ${step.title}`}
+                            className={`rail-dot ${activeStep === idx ? "active" : activeStep > idx ? "done" : ""}`}
+                            onClick={() => scrollToStep(idx)}
+                          >
+                            {step.num}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="studio-steps-col">
+                      {STUDIO_STEPS.map((step, idx) => (
+                        <div
+                          key={step.num}
+                          ref={(el) => {
+                            stepRefs.current[idx] = el;
+                          }}
+                          data-step-idx={idx}
+                          className={`scroll-step ${activeStep === idx ? "active" : ""}`}
+                          onClick={() => scrollToStep(idx)}
+                        >
+                          <div className="scroll-step-num">Step {step.num}</div>
+                          <h3>{step.title}</h3>
+                          <p>{step.desc}</p>
+                          {activeStep === idx && (
+                            <button
+                              type="button"
+                              className="btn-pill btn-ghost btn-sm"
+                              style={{ alignSelf: "flex-start" }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openBinder(step.tab);
+                              }}
+                            >
+                              Try this step →
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="studio-sticky-col">
+                      <WalkthroughPreview
+                        step={activeStep}
+                        onTryLive={() => openBinder(STUDIO_STEPS[activeStep].tab)}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Interactive Bookshelf */}
+            <section className="section shelf-band" id="shelf">
+              <div className="container">
+                <div className="shelf-header-row">
+                  <div className="section-header" style={{ marginBottom: 0 }}>
+                    <div className="eyebrow">the whole library</div>
+                    <h2 className="display-serif section-title">
+                      Every helper you need, on <em>one shelf.</em>
+                    </h2>
+                    <p className="section-sub">
+                      Hover or tap any book spine to see how Book Adalat keeps reading calm, fair,
+                      and private.
+                    </p>
+                  </div>
+                  <InkwellSvg />
+                </div>
+
+                <div className="shelf-layout">
+                  <div>
+                    <div className="shelf-stage">
+                      <div className="book-spines" role="tablist" aria-label="Reading helpers">
+                        {SHELF_BOOKS.map((book, idx) => (
+                          <button
+                            key={book.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={selectedShelf === idx}
+                            className={`spine-btn ${selectedShelf === idx ? "active" : ""}`}
+                            style={{ backgroundColor: book.color, height: book.height }}
+                            onMouseEnter={() => setSelectedShelf(idx)}
+                            onFocus={() => setSelectedShelf(idx)}
+                            onClick={() => setSelectedShelf(idx)}
+                          >
+                            <span className="spine-band" />
+                            <span>{book.spine}</span>
+                            <span className="spine-roman">{book.roman}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <TeacupSvg />
+                    </div>
+                    <div className="shelf-ledge" />
+                  </div>
+
+                  <article className="shelf-card" key={currentBook.id} aria-live="polite">
+                    <div className="shelf-vol">{currentBook.vol}</div>
+                    <h3>{currentBook.title}</h3>
+                    <p>{currentBook.desc}</p>
+                    <span className="shelf-tag">{currentBook.tag}</span>
+                  </article>
+                </div>
+              </div>
+            </section>
+
+            {/* 6-Card Single-Row Fanned Starter Deck */}
+            <section className="section" id="starters">
+              <div className="container">
+                <div className="section-header center">
+                  <div className="eyebrow centered">free starter cards</div>
+                  <h2 className="display-serif section-title">
+                    Starter cards for <em>blank-page days.</em>
+                  </h2>
+                  <p className="section-sub">
+                    No account needed. Pick a short passage, think through the question, and test
+                    your reasoning.
+                  </p>
+                </div>
+
+                <div className="deck-fan">
+                  {starters.slice(0, 6).map((card, idx) => (
+                    <button
+                      key={card.id}
+                      type="button"
+                      className="starter-card"
+                      onClick={() => void launchStarterCard(card)}
+                    >
+                      <div>
+                        <div className="starter-meta">NO. {idx + 1}</div>
+                        <h3 className="starter-title">{card.title || `Card ${idx + 1}`}</h3>
+                      </div>
+                      <p className="starter-excerpt">{card.text}</p>
+                      <span className="starter-cta">Try it free →</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* 2-Column Editorial FAQ */}
+            <section className="section" id="faq" style={{ paddingTop: 28 }}>
+              <div className="container faq-layout">
+                <div>
+                  <div className="eyebrow">before you begin</div>
+                  <h2 className="display-serif section-title">
+                    Questions,
+                    <br />
+                    <em>answered.</em>
+                  </h2>
+                  <p className="section-sub">
+                    Everything you might wonder before trying your first reading.
+                  </p>
+                </div>
+
+                <div className="faq-list">
+                  {FAQS.map((item, idx) => {
+                    const open = openFaq === idx;
+                    return (
+                      <div className={`faq-item ${open ? "open" : ""}`} key={item.q}>
+                        <button
+                          type="button"
+                          className="faq-trigger"
+                          aria-expanded={open}
+                          onClick={() => setOpenFaq(open ? null : idx)}
+                        >
+                          <span className="faq-num">{String(idx + 1).padStart(2, "0")}</span>
+                          <span className="faq-q">{item.q}</span>
+                          <span className="faq-plus" aria-hidden="true">
+                            {open ? "−" : "+"}
+                          </span>
+                        </button>
+                        <div className="faq-panel">
+                          <div className="faq-panel-inner">
+                            <p>{item.a}</p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          </main>
+
+          {/* Nocturnal Spotlight Footer */}
+          <footer className="nocturnal-footer">
+            <div className="container">
+              <div className="footer-spotlight">
+                <CrescentMoonSvg />
+                <PendantLampSvg />
+                <h2 className="footer-headline">
+                  Your next reading starts <em>tonight.</em>
+                </h2>
+                <p className="footer-sub">
+                  Jot down one idea or claim you want to examine honestly. It stays private to you.
+                </p>
+                <form className="footer-form" onSubmit={(e) => void launchFooterNote(e)}>
+                  <input
+                    type="text"
+                    placeholder="I understand a chapter better after explaining it aloud…"
+                    aria-label="Write a personal thought"
+                    value={footerNote}
+                    onChange={(e) => setFooterNote(e.target.value)}
+                  />
+                  <button type="submit" className="btn-pill btn-ivory btn-sm">
+                    Start reading →
+                  </button>
+                </form>
+                {footerNotice && (
+                  <p style={{ color: "#f2c4c7", fontSize: 13, marginTop: 14 }}>{footerNotice}</p>
+                )}
+              </div>
+
+              <div className="footer-columns">
+                <div className="footer-col">
+                  <div className="brand" style={{ color: "#fffdf8", marginBottom: 10 }}>
+                    <LogoMark size={22} />
+                    <span>Book Adalat</span>
+                  </div>
+                  <p style={{ color: "rgba(246,242,234,0.62)", margin: 0, maxWidth: 260 }}>
+                    A calm reading space where one idea meets one fair question.
+                  </p>
+                </div>
+                <div className="footer-col">
+                  <h4>Practice</h4>
+                  <a href="#starters">Free starter cards</a>
+                  <button type="button" onClick={() => navigate("/app")}>
+                    Open Reading Room
+                  </button>
+                  <button type="button" onClick={() => navigate("/quest")}>
+                    Local Setup Quest
+                  </button>
+                </div>
+                <div className="footer-col">
+                  <h4>Explore</h4>
+                  <a href="#workbench">How it works</a>
+                  <button type="button" onClick={() => navigate("/docs")}>
+                    Product Docs
+                  </button>
+                  <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
+                    GitHub ↗
+                  </a>
+                </div>
+                <div className="footer-col">
+                  <h4>Languages</h4>
+                  <span>English</span>
+                  <span>हिन्दी</span>
+                  <span>Hinglish</span>
+                </div>
+              </div>
+
+              <div className="footer-watermark" aria-hidden="true">
+                Book Adalat
+              </div>
+
+              <div className="footer-legal">
+                <span>Book Adalat · Quiet reading, clear thinking</span>
+                <span>No ads · No public feed · Audio only when you tap play</span>
+              </div>
+            </div>
+          </footer>
+        </>
+      )}
     </>
   );
 }

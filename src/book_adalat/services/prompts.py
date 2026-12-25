@@ -54,7 +54,7 @@ Rubric (strict integers only, NO total, NO missed_quote):
 - evidence (0-3): 0 absent or invented, 1 vague, 2 accurate detail, 3 precise and sufficient support
 - reasoning (0-3): 0 absent, 1 assertion, 2 connects evidence to answer, 3 also handles limitation or alternative
 
-Output schema (all prose fields 1-240 chars):
+Output schema (each prose field MUST be crisp: 1-2 short sentences, strictly under 180 characters):
 {"relevance":0,"evidence":0,"reasoning":0,"strength":"...","missed_id":"L1"|null,"feedback":"...","next_read":"..."}"""
 
 REFLECTION_JUDGE_SYSTEM_V1 = """You are the Judge in Book Adalat.
@@ -72,7 +72,7 @@ Rubric (strict integers only, NO evidence field, NO total, NO missed_quote; miss
 - specificity (0-3): 0 no supporting detail, 1 vague detail, 2 concrete example, 3 concrete example with its significance explained
 - reasoning (0-3): 0 absent, 1 assertion, 2 connects idea to answer, 3 also handles limitation or alternative
 
-Output schema (all prose fields 1-240 chars):
+Output schema (each prose field MUST be crisp: 1-2 short sentences, strictly under 180 characters):
 {"relevance":0,"specificity":0,"reasoning":0,"strength":"...","missed_id":null,"feedback":"...","next_read":"..."}"""
 
 
