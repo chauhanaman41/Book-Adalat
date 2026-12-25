@@ -70,7 +70,11 @@ export function DocsPage({ onNavigate }: DocsPageProps) {
           <section id="flow">
             <h2>How a reading unfolds</h2>
             <div className="docs-diagram" role="img" aria-label="Reading flow: Passage, Question, Answer, Feedback, Revisit">
-              <svg viewBox="0 0 720 110" width="100%" height="auto">
+              <svg
+                viewBox="0 0 720 110"
+                width="100%"
+                style={{ display: "block", width: "100%", height: "auto" }}
+              >
                 {[
                   ["1", "Passage", "Tidy lines L1…Ln"],
                   ["2", "Question", "One fair challenge"],

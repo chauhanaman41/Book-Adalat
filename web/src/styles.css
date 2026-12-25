@@ -42,6 +42,10 @@ body {
   background-size: 16px 16px;
 }
 
+main {
+  overflow-x: clip;
+}
+
 section[id] {
   scroll-margin-top: 84px;
 }
@@ -1602,7 +1606,17 @@ select:focus-visible {
     border-bottom: 1px solid var(--hairline);
   }
   .wb-nav {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    display: flex;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .wb-tab {
+    width: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
+    gap: 6px;
   }
   .margin-note {
     display: none;
@@ -1632,7 +1646,16 @@ select:focus-visible {
   }
   .book-spines {
     gap: 5px;
+    max-width: 100%;
     overflow-x: auto;
+    padding-bottom: 6px;
+  }
+  .shelf-stage {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  .shelf-teacup {
+    display: none;
   }
   .spine-btn {
     width: 38px;
@@ -2239,6 +2262,12 @@ select:focus-visible {
 
 .docs-article {
   max-width: 780px;
+  min-width: 0;
+}
+
+.docs-grid > *,
+.workbench > * {
+  min-width: 0;
 }
 
 .docs-lead {
@@ -2311,6 +2340,7 @@ select:focus-visible {
 }
 
 .docs-table-wrap {
+  max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--hairline);
   border-radius: 14px;
